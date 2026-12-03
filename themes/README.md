@@ -11,8 +11,10 @@ older versions do with them.
 ## Writing one
 
 The easiest way is the [theme maker](https://ultracord.dev/create.html): pick the colors with a
-live preview, and it proposes the file for you. By hand, create `themes/<name>/<name>.theme.css`,
-with a name in lowercase words joined by dashes:
+live preview, and it proposes the file for you. Already have a file? The
+[upload page](https://ultracord.dev/upload.html) runs the store's checks on it and opens the pull
+request. By hand, create `themes/<name>/<name>.theme.css`, with a name in lowercase words joined by
+dashes:
 
 ```css
 /**
@@ -65,7 +67,7 @@ Any other `--<name>` sets that one color of Discord's, over what the broad color
 }
 ```
 
-`tools/themes.mjs` lists the names Sunbird writes itself. Others work when Discord has a color by
+`tools/theme-check.mjs` lists the names Sunbird writes itself. Others work when Discord has a color by
 that name, and the check warns about them so a reviewer can try them. Sunbird 0.3.1 and older skip
 these.
 

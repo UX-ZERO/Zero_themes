@@ -3,7 +3,7 @@
 // every file.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inspectTheme, listThemes, root } from './themes.mjs';
 
@@ -63,6 +63,8 @@ for (const name of await listThemes()) {
   });
 }
 await writeFile(join(themesOut, 'index.json'), JSON.stringify(themeIndex, null, 2) + '\n');
+// The checks, for the site's upload page. As .js, which every host serves as JavaScript.
+await copyFile(join(root, 'tools', 'theme-check.mjs'), join(dist, 'theme-check.js'));
 await writeFile(join(dist, '.nojekyll'), '');
 await writeFile(join(dist, 'index.html'),
   '<!doctype html><meta charset="utf-8"><title>Ultracord assets</title>' +
