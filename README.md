@@ -8,21 +8,15 @@
 <p align="center">Community themes for <a href="https://github.com/sunbird-tools/sunbird">Sunbird</a>, checked before they ship.</p>
 
 Sunbird unlocks Phoenix, Discord's native client, and can recolor it on desktop. Ultracord collects
-themes for it: palettes from the community, checked for readable text before they are listed, and
-applied from inside Discord in one click.
+themes for it: palettes from the community, checked for readable text before they are listed.
 
 ## Install
 
-1. Get Sunbird from [sunbird.tools](https://sunbird.tools/) with the plugin runtime turned on.
-2. In Discord's settings, open **Sunbird**, choose **+ URL** and paste:
-   ```
-   https://assets.ultracord.dev/plugins/ultracord-themes.js
-   ```
-3. In the plugin's settings, pick a theme under **Theme**.
-
-The plugin's code is in [`plugins/ultracord-themes`](plugins/ultracord-themes). The file you
-install is built from it by [GitHub Actions](.github/workflows/deploy.yml) and is not minified, so
-you can check it. You can also browse the themes on [ultracord.dev](https://ultracord.dev/).
+1. Get Discord Phoenix for Windows with Sunbird 0.3 or newer from [sunbird.tools](https://sunbird.tools/).
+2. Install Sunbird's **desktop-themes** plugin from its plugin catalog in Discord's settings.
+3. Download a theme from [ultracord.dev](https://ultracord.dev/themes.html).
+4. In desktop-themes, press **Open themes folder** and put the file there, then reload the plugins
+   and pick the theme under **Theme**.
 
 ## Make a theme
 

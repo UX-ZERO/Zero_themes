@@ -32,11 +32,9 @@ jobs:
         with:
           # The whole history, for each theme's Added and Updated dates.
           fetch-depth: 0
-      # No dependency cache here: what gets published is always built from a clean install.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm ci
       - run: npm run all
       # The site's Download buttons point at the `themes` release, which counts downloads. Each
       # version is an asset of its own and is never replaced, so counts add up across versions and

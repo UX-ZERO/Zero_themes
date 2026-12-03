@@ -5,9 +5,11 @@
 // text) fan out to every token of their family; any other `--<token>` sets that one color.
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { NAME, root } from './plugins.mjs';
+import { fileURLToPath } from 'node:url';
 
+export const root = fileURLToPath(new URL('../', import.meta.url));
 export const themesDir = join(root, 'themes');
+const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const REQUIRED = ['name', 'description', 'version', 'author'];
 const VARIABLE = /^[a-z][a-z0-9-]*$/;

@@ -8,7 +8,7 @@
 // A source that cannot be read is left out of the file instead of showing zeros.
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { root } from './plugins.mjs';
+import { root } from './themes.mjs';
 
 const OWNER = 'acasamit';
 const REPO = 'ultracord';
