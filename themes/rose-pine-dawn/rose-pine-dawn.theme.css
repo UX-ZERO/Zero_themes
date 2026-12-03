@@ -1,0 +1,131 @@
+/**
+ * @name Rosé Pine Dawn
+ * @description Rosé Pine's light variant: warm cream backgrounds and muted purple text, with iris buttons and a rose accent.
+ * @author ThatOneCalculator
+ * @version 1.0.0
+ * @mode light
+ * @source https://rosepinetheme.com/palette/
+ * @license MIT, Copyright (c) 2021 Rosé Pine
+ */
+
+:root {
+    --rp-base: #faf4ed;
+    --rp-surface: #fffaf3;
+    --rp-overlay: #f2e9e1;
+    --rp-muted: #9893a5;
+    --rp-subtle: #797593;
+    --rp-text: #575279;
+    --rp-love: #b4637a;
+    --rp-gold: #ea9d34;
+    --rp-pine: #286983;
+    --rp-foam: #56949f;
+    --rp-iris: #907aa9;
+    --rp-highlight-low: #f4ede8;
+    --rp-highlight-med: #dfdad9;
+    --rp-highlight-high: #cecacd;
+    /* Iris a step darker, so text on it and in it reads at 4.5:1 on the cream */
+    --rp-iris-deep: #7b6298;
+
+    /* Sunbird palette aliases (expand into native Mana tokens), as plain colors so every Sunbird reads them */
+    --bg-tertiary: #faf4ed; /* base */
+    --bg-secondary: #fffaf3; /* surface */
+    --bg-primary: #faf4ed; /* base */
+    --bg-elevated: #f2e9e1; /* overlay */
+    --accent-color: #d7827e; /* rose */
+    --text-normal: #575279; /* text */
+    --text-muted: #797593; /* subtle */
+    --ui-border-color: #dfdad9; /* highlight-med */
+    --radius-scale: 1;
+
+    /* Surfaces */
+    --background-surface-higher: var(--rp-highlight-med);
+    --background-surface-highest: var(--rp-highlight-high);
+    --background-secondary-alt: var(--rp-surface);
+    --card-background-default: var(--rp-surface);
+    --card-primary-bg: var(--rp-surface);
+    --card-secondary-bg: var(--rp-overlay);
+    --modal-background: var(--rp-surface);
+    --modal-footer-background: var(--rp-base);
+    --chat-input-container-background: var(--rp-surface);
+    --channeltextarea-background: var(--rp-surface);
+    --input-background-default: var(--rp-base);
+    --background-mod-subtle: var(--rp-highlight-low);
+    --background-mod-normal: var(--rp-highlight-med);
+    --background-mod-strong: var(--rp-highlight-high);
+    --background-modifier-hover: var(--rp-highlight-low);
+    --background-modifier-active: var(--rp-highlight-med);
+    --background-modifier-selected: var(--rp-highlight-med);
+
+    /* Typography and icons. Links are pine, which reads better than foam on the cream. */
+    --text-strong: var(--rp-text);
+    --header-primary: var(--rp-text);
+    --header-secondary: var(--rp-subtle);
+    --text-subtle: var(--rp-subtle);
+    --text-link: var(--rp-pine);
+    --text-brand: var(--rp-iris-deep);
+    --icon-brand: var(--rp-iris);
+    --icon-subtle: var(--rp-subtle);
+    --icon-muted: var(--rp-muted);
+    --interactive-text-hover: var(--rp-text);
+    --interactive-text-active: var(--rp-text);
+    --interactive-icon-hover: var(--rp-text);
+    --interactive-icon-active: var(--rp-text);
+    --input-placeholder-text-default: var(--rp-subtle);
+
+    /* Brand controls, focus and mentions. Hover and press are iris a step darker again. */
+    --background-brand: var(--rp-iris-deep);
+    --brand-500: var(--rp-iris-deep);
+    --brand-560: #715a8c;
+    --brand-600: #67527f;
+    --button-filled-brand-background: var(--rp-iris-deep);
+    --button-filled-brand-background-hover: var(--brand-560);
+    --button-filled-brand-background-active: var(--brand-600);
+    --button-filled-brand-text: var(--rp-base);
+    --control-primary-background-default: var(--rp-iris-deep);
+    --control-primary-background-hover: var(--brand-560);
+    --control-primary-background-active: var(--brand-600);
+    --control-primary-text-default: var(--rp-base);
+    --control-secondary-text-default: var(--rp-text);
+    --control-secondary-text-hover: var(--rp-text);
+    --control-secondary-text-active: var(--rp-text);
+    --control-secondary-icon-default: var(--rp-subtle);
+    --control-secondary-icon-hover: var(--rp-text);
+    --control-secondary-icon-active: var(--rp-text);
+    --focus-primary: var(--rp-iris);
+    --mention-foreground: var(--rp-iris-deep);
+    --mention-background: rgba(144, 122, 169, 0.16);
+
+    /* Borders */
+    --border-faint: var(--rp-highlight-low);
+    --border-subtle: var(--rp-highlight-med);
+    --border-normal: var(--rp-highlight-med);
+    --border-strong: var(--rp-highlight-high);
+    --app-border-frame: var(--rp-highlight-med);
+    --input-border-default: var(--rp-highlight-med);
+
+    /* Additional semantic tokens: applied if present in the Phoenix build */
+    --text-danger: var(--rp-love);
+    --text-positive: var(--rp-foam);
+    --text-warning: var(--rp-gold);
+    --icon-danger: var(--rp-love);
+    --icon-positive: var(--rp-foam);
+    --icon-warning: var(--rp-gold);
+    --status-danger: var(--rp-love);
+    --status-positive: var(--rp-foam);
+    --status-warning: var(--rp-gold);
+    --status-online: var(--rp-foam);
+    --status-idle: var(--rp-gold);
+    --status-dnd: var(--rp-love);
+    --status-offline: var(--rp-muted);
+    --button-filled-danger-background: var(--rp-love);
+    --button-filled-danger-text: var(--rp-base);
+    --button-filled-positive-background: var(--rp-pine);
+    --button-filled-positive-text: var(--rp-base);
+    --background-mentioned: rgba(234, 157, 52, 0.10);
+    --background-mentioned-hover: rgba(234, 157, 52, 0.16);
+    --background-message-hover: var(--rp-highlight-low);
+    --scrollbar-thin-thumb: var(--rp-highlight-high);
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: var(--rp-highlight-high);
+    --scrollbar-auto-track: var(--rp-base);
+}
