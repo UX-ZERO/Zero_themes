@@ -1,0 +1,865 @@
+/**
+ * @name Power
+ * @description Pudi's Power shader from Shadertoy, ported to Sunbird: a grinning portrait in red, purple and acid green, drawn live behind Discord.
+ * @author Ultracord
+ * @version 1.0.0
+ * @mode dark
+ * @source https://www.shadertoy.com/view/cljGR3
+ * @license CC BY-NC-SA 3.0, Copyright (c) Pudi
+ */
+
+/* Shader: "Power" by Pudi, on Shadertoy: https://www.shadertoy.com/view/cljGR3
+   Email: krems.pudi@gmail.com
+   License Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported License.
+   Thanks to Flopine, provod, YX, NuSan, slerpy, wrighter, Shane, z0rg, bendzz, Tater,
+   BigWings, FabriceNeyret, iq and Blackle for sharing their knowledge.
+
+   Ported from GLSL to WGSL for a Sunbird theme. The port stays under the same license:
+   non-commercial, keep this credit, share changes under the same terms. */
+:root {
+   --app-frame-background: rgb(0 0 0 / 0%);
+   --bg-tertiary: rgb(12 3 9 / 30%);
+   --bg-secondary: rgb(16 4 12 / 22%);
+   --bg-primary: rgb(18 5 14 / 16%);
+   --bg-elevated: rgb(28 8 20 / 95%);
+   --modal-background: rgb(22 6 16 / 97%);
+   --accent-color: #b3ec0f;
+   --text-normal: #fbeef8;
+   --text-muted: #c9a9bf;
+   --ui-border-color: rgb(179 236 15 / 18%);
+}
+
+@shader background {
+   const BLOOD_COLOR = vec3f(0.701961, 0.925490, 0.058824);
+   const BACKGROUND_COLOR = vec3f(0.701961, 0.925490, 0.058824);
+   const BRIGHT_RED = vec3f(0.996078, 0.317647, 0.2);
+   const TEETH_COLOR = vec3f(1.054118, 0.917647, 1.063529);
+   const BORDER_COLOR = vec3f(0.01, 0.01, 0.01);
+   const SKIN_COLOR = vec3f(0.619608, 0.0, 0.094118);
+   const HIGHLIGHT_COLOR = vec3f(1.129412, 0.225882, 0.084706);
+   const HAIR_COLOR = vec3f(0.266667, 0.0, 0.196078);
+   const HAIR_SHADOW_COLOR = vec3f(0.109804, 0.0, 0.243137);
+   const PI = 3.14159265;
+   const ROT45 = mat2x2f(0.707, -0.707, 0.707, 0.707);
+
+   struct Params {
+      stroke: f32,
+      displacement: f32,
+      time: f32,
+      shift: f32,
+   }
+
+   fn sat(x: f32) -> f32 {
+      return clamp(x, 0.0, 1.0);
+   }
+
+   fn rot(a: f32) -> mat2x2f {
+      let c = cos(a);
+      let s = sin(a);
+      return mat2x2f(c, -s, s, c);
+   }
+
+   fn pow2(x: f32) -> f32 {
+      return x * x;
+   }
+
+   fn dot2(v: vec2f) -> f32 {
+      return dot(v, v);
+   }
+
+   fn cross2(a: vec2f, b: vec2f) -> f32 {
+      return a.x * b.y - a.y * b.x;
+   }
+
+   // GLSL's smoothstep, also when the first edge is the larger one.
+   fn ss(a: f32, b: f32, x: f32) -> f32 {
+      let t = clamp((x - a) / (b - a), 0.0, 1.0);
+      return t * t * (3.0 - 2.0 * t);
+   }
+
+   fn smooth_hill(x0: f32, off: f32, width: f32, gap: f32) -> f32 {
+      let x = x0 - off;
+      let e0 = width;
+      let e1 = width + max(0.0, gap);
+      return ss(-e1, -e0, x) - ss(e0, e1, x);
+   }
+
+   fn remap(val: f32, start1: f32, stop1: f32, start2: f32, stop2: f32) -> f32 {
+      return start2 + (val - start1) / (stop1 - start1) * (stop2 - start2);
+   }
+
+   fn remap01(val: f32, start: f32, stop: f32) -> f32 {
+      return start + val * (stop - start);
+   }
+
+   fn hash21(p: vec2f) -> f32 {
+      var p3 = fract(vec3f(p.x, p.y, p.x) * 0.1031);
+      p3 += dot(p3, p3.yzx + 3.33);
+      return fract((p3.x + p3.y) * p3.z);
+   }
+
+   fn noise(x: vec2f) -> f32 {
+      let p = floor(x);
+      var f = fract(x);
+      f = f * f * (3.0 - 2.0 * f);
+      let a = hash21(p);
+      let b = hash21(p + vec2f(1.0, 0.0));
+      let c = hash21(p + vec2f(0.0, 1.0));
+      let d = hash21(p + vec2f(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+   }
+
+   fn voronoi(uv0: vec2f) -> f32 {
+      var d = 1e9;
+      let id = floor(uv0);
+      let uv = fract(uv0);
+      for (var i = -1.0; i <= 1.0; i += 1.0) {
+         for (var j = -1.0; j <= 1.0; j += 1.0) {
+            let nbor = vec2f(i, j);
+            d = min(d, length(uv - noise(id + nbor) - nbor));
+         }
+      }
+      return d;
+   }
+
+   fn clog(z: vec2f) -> vec2f {
+      return vec2f(log(length(z)), atan2(z.y, z.x));
+   }
+
+   fn smin(a: f32, b: f32, k: f32) -> f32 {
+      let h = max(k - abs(a - b), 0.0) / k;
+      return min(a, b) - h * h * k * 0.25;
+   }
+
+   fn smax(a: f32, b: f32, k: f32) -> f32 {
+      let h = max(k - abs(a - b), 0.0);
+      return max(a, b) + h * h * k * 0.25;
+   }
+
+   fn sd_circle(p: vec2f, r: f32) -> f32 {
+      return length(p) - r;
+   }
+
+   fn sd_hook(p0: vec2f, r: f32, a: f32, s: f32) -> f32 {
+      let base = max(sd_circle(p0, r), -p0.x * sign(s));
+      var p = p0;
+      p.x -= r;
+      p = p * rot(a);
+      p.x += r;
+      let crop = sd_circle(p, r);
+      return max(base, -crop);
+   }
+
+   fn sd_line(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+      let pa = p - a;
+      let ba = b - a;
+      let k = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+      return distance(p, mix(a, b, vec2f(k)));
+   }
+
+   fn sd_line_y(p0: vec2f, h: f32, r: f32) -> f32 {
+      var p = p0;
+      p.y -= clamp(p.y, 0.0, h);
+      return length(p) - r;
+   }
+
+   fn op_rem_lim(p: f32, s: f32, l: f32) -> f32 {
+      return p - s * clamp(round(p / s), -l, l);
+   }
+
+   fn sd_trig_isosceles(p0: vec2f, q: vec2f) -> f32 {
+      let p = vec2f(abs(p0.x), p0.y);
+      let a = p - q * clamp(dot(p, q) / dot(q, q), 0.0, 1.0);
+      let b = p - q * vec2f(clamp(p.x / q.x, 0.0, 1.0), 1.0);
+      let s = -sign(q.y);
+      let d = min(vec2f(dot(a, a), s * (p.x * q.y - p.y * q.x)), vec2f(dot(b, b), s * (p.y - q.y)));
+      return -sqrt(d.x) * sign(d.y);
+   }
+
+   fn sd_uneven_capsule(p0: vec2f, pa: vec2f, pb0: vec2f, ra: f32, rb: f32) -> f32 {
+      let p = p0 - pa;
+      let pb = pb0 - pa;
+      let h = dot(pb, pb);
+      var q = vec2f(dot(p, vec2f(pb.y, -pb.x)), dot(p, pb)) / h;
+      q.x = abs(q.x);
+      let b = ra - rb;
+      let c = vec2f(sqrt(h - b * b), b);
+      let k = cross2(c, q);
+      let m = dot(c, q);
+      let n = dot(q, q);
+      if (k < 0.0) {
+         return sqrt(h * n) - ra;
+      }
+      if (k > c.x) {
+         return sqrt(h * (n + 1.0 - 2.0 * q.y)) - rb;
+      }
+      return m - ra;
+   }
+
+   fn sd_egg(p0: vec2f, ra: f32, rb: f32) -> f32 {
+      let k = 1.7320508;
+      let p = vec2f(abs(p0.x), p0.y);
+      let r = ra - rb;
+      let below = length(p) - r;
+      let tip = length(vec2f(p.x, p.y - k * r));
+      let side = length(vec2f(p.x + r, p.y)) - 2.0 * r;
+      return select(select(side, tip, k * (p.x + r) < p.y), below, p.y < 0.0) - rb;
+   }
+
+   fn sd_bezier_base(pos: vec2f, A: vec2f, B: vec2f, C: vec2f) -> vec3f {
+      let a = B - A;
+      let b = A - 2.0 * B + C;
+      let c = a * 2.0;
+      let d = A - pos;
+      let kk = 1.0 / dot(b, b);
+      let kx = kk * dot(a, b);
+      let ky = kk * (2.0 * dot(a, a) + dot(d, b)) / 3.0;
+      let kz = kk * dot(d, a);
+      var t = 0.0;
+      var res = 0.0;
+      var sgn = 1.0;
+      let p = ky - kx * kx;
+      let p3 = p * p * p;
+      let q = kx * (2.0 * kx * kx - 3.0 * ky) + kz;
+      var h = q * q + 4.0 * p3;
+      if (h >= 0.0) {
+         h = sqrt(h);
+         let x = (vec2f(h, -h) - q) / 2.0;
+         let uv = sign(x) * pow(abs(x), vec2f(1.0 / 3.0));
+         t = clamp(uv.x + uv.y - kx, 0.0, 1.0);
+         let qq = d + (c + b * t) * t;
+         res = dot2(qq);
+         sgn = cross2(c + 2.0 * b * t, qq);
+      } else {
+         let z = sqrt(-p);
+         let v = acos(q / (p * z * 2.0)) / 3.0;
+         let m = cos(v);
+         let n = sin(v) * 1.732050808;
+         let tt = clamp(vec2f(m + m, -n - m) * z - kx, vec2f(0.0), vec2f(1.0));
+         let qx = d + (c + b * tt.x) * tt.x;
+         let dx = dot2(qx);
+         let sx = cross2(c + 2.0 * b * tt.x, qx);
+         let qy = d + (c + b * tt.y) * tt.y;
+         let dy = dot2(qy);
+         let sy = cross2(c + 2.0 * b * tt.y, qy);
+         if (dx < dy) {
+            res = dx;
+            sgn = sx;
+         } else {
+            res = dy;
+            sgn = sy;
+         }
+         t = res;
+      }
+      return vec3f(res, sgn, t);
+   }
+
+   fn sd_bezier(pos: vec2f, A: vec2f, B: vec2f, C: vec2f) -> vec2f {
+      let bz = sd_bezier_base(pos, A, B, C);
+      return vec2f(sqrt(bz.x) * sign(bz.y), bz.z);
+   }
+
+   fn sd_bezier_convex(pos: vec2f, A0: vec2f, B: vec2f, C0: vec2f) -> f32 {
+      var A = A0;
+      var C = C0;
+      if (cross2(C - A, B - A) < 0.0) {
+         A = C0;
+         C = A0;
+      }
+      let sa = cross2(A, pos);
+      let sc = cross2(C - A, pos - A);
+      let s0 = cross2(-C, pos - C);
+      let o = cross2(C - A, -A);
+      var ts = 1.0 - 2.0 * select(0.0, 1.0, sa < 0.0 && sc < 0.0 && s0 < 0.0);
+      let ts2 = 1.0 - 2.0 * select(0.0, 1.0, sa > 0.0 && sc > 0.0 && s0 > 0.0);
+      ts = select(ts, ts2, o > 0.0);
+      let bz = sd_bezier_base(pos, A, B, C);
+      return sqrt(bz.x) * sign(select(-bz.y, 1.0, sc < 0.0)) * ts;
+   }
+
+   fn sd_bezier_rep(pos0: vec2f, A: vec2f, B: vec2f, C: vec2f) -> vec4f {
+      let bz = sd_bezier(pos0, A, B, C);
+      let t = bz.y;
+      let tangent = normalize((2.0 - 2.0 * t) * (B - A) + 2.0 * t * (C - B));
+      let normal = vec2f(tangent.y, -tangent.x);
+      let mm = mat2x2f(normal, tangent);
+      let pos = mix(mix(A, B, vec2f(t)), mix(B, C, vec2f(t)), vec2f(t)) - pos0;
+      return vec4f(bz.x, pos * mm, t);
+   }
+
+   fn alpha_blending(d: vec4f, s: vec4f) -> vec4f {
+      let a = mix(1.0, d.a, s.a);
+      if (a == 0.0) {
+         return vec4f(0.0, 0.0, 0.0, a);
+      }
+      return vec4f(mix(d.rgb * d.a, s.rgb, s.a) / a, a);
+   }
+
+   // How much of a pixel lies inside the shape at signed distance `d`.
+   fn aa(d: f32) -> f32 {
+      return ss(-0.5, 0.5, -d / min(0.03, fwidth(d)));
+   }
+
+   fn render(d: f32, color: vec4f) -> vec4f {
+      return vec4f(color.rgb, color.a * aa(d));
+   }
+
+   fn render_stroked_masked(d: f32, color: vec4f, stroke: f32, stroke_mask: f32) -> vec4f {
+      let stroke_layer = vec4f(vec3f(0.01), aa(d));
+      let color_layer = vec4f(color.rgb, aa(d + stroke));
+      let rgb = mix(mix(stroke_layer.rgb, color_layer.rgb, aa(stroke_mask)), color_layer.rgb,
+         color_layer.a);
+      return vec4f(rgb, stroke_layer.a * color.a);
+   }
+
+   fn layer_flat(fc: ptr<function, vec4f>, d: f32, color: vec4f) {
+      *fc = alpha_blending(*fc, render(d, color));
+   }
+
+   fn layer_stroked(fc: ptr<function, vec4f>, d: f32, color: vec4f, stroke: f32) {
+      *fc = alpha_blending(*fc, render_stroked_masked(d, color, stroke, 1.0));
+   }
+
+   fn layer_stroked_mask(fc: ptr<function, vec4f>, d: f32, color: vec4f, stroke: f32, mask: f32) {
+      *fc = alpha_blending(*fc, render_stroked_masked(d, color, stroke, mask));
+   }
+
+   fn draw_highlight(fc: ptr<function, vec4f>, highlight: f32) {
+      layer_flat(fc, highlight, vec4f(HIGHLIGHT_COLOR, 1.0));
+      *fc = alpha_blending(*fc, vec4f(HIGHLIGHT_COLOR, 0.07 * ss(0.15, 0.0, highlight)));
+   }
+
+   fn fbm(st0: vec2f, n: f32) -> f32 {
+      var st = st0 * 3.0;
+      var s = 0.5;
+      var ret = 0.0;
+      for (var i = 0.0; i < n; i += 1.0) {
+         ret += noise(st) * s;
+         st *= 2.5;
+         s /= 2.0;
+         st = st * ROT45;
+         st.y += sunbird.time * 0.05;
+      }
+      return ret;
+   }
+
+   fn background(uv0: vec2f) -> vec3f {
+      var uv = uv0 * rot(-PI / 2.0);
+      uv = clog(uv);
+      uv.x -= sunbird.time * 0.1;
+      uv /= PI;
+      let fa1 = fbm(uv * rot(sin(uv.x) * 0.001), 5.0);
+      let fb1 = fbm(uv, 5.0);
+      let fa2 = fbm(uv + sin(uv.x * 15.0) + fa1 * 5.0, 4.0);
+      let fb2 = fbm(uv + fb1, 5.0);
+      var col = vec3f(0.0);
+      col = mix(col, BACKGROUND_COLOR, pow(sat(fb2 * 2.4), 1.5));
+      col = mix(col, vec3f(0.4, 0.3, 0.7), pow(sat(fb2 * 0.7), 1.9));
+      col = mix(col, vec3f(0.3, 0.6, 0.6), pow(sat(fa2 * 1.5), 20.0) * 0.7);
+      col = mix(col, vec3f(0.0), voronoi(uv * 10.0 + fa1 * 4.0) * 0.8);
+      let yz = vec2f(col.y, col.z) * rot(-0.16);
+      return vec3f(col.x, yz.x, yz.y);
+   }
+
+   fn sd_teeth(coords0: vec2f, t: f32, width: f32, spacing: f32, size0: vec2f, fang_range0: vec2f,
+      fang_length: f32, x: f32) -> f32 {
+      // Center on the curve middle point.
+      var coords = coords0;
+      coords.y -= (t - 0.5) * width;
+      coords.y = op_rem_lim(coords.y, spacing, width + spacing / 1.3);
+      coords = coords * rot(-1.57);
+      // Make fangs longer.
+      let fang_range = fang_range0 * (spacing / width * 2.0);
+      let off = fang_length * ss(fang_range.x, fang_range.y, abs(t * 2.0 - 1.0));
+      let size = size0 + vec2f(x * off, off);
+      // Move outwards.
+      coords.y += size.y;
+      return sd_trig_isosceles(coords, size);
+   }
+
+   fn make_mouth(fc: ptr<function, vec4f>, uv0: vec2f, p: Params) -> f32 {
+      var uv = uv0 * 1.15;
+      uv.y += 0.02;
+      uv = uv * rot(0.03);
+      let poff = remap01(p.shift, -0.05, 0.05);
+      let lip_off = remap01(p.shift, 0.0, 0.2);
+
+      let a = vec2f(-0.5, poff);
+      let b = vec2f(0.0, -0.70);
+      let c = vec2f(0.5, poff);
+      let curve_lower = sd_bezier_rep(uv, a, b, c);
+      let teeth_lower = sd_teeth(curve_lower.yz, curve_lower.w, 3.8, 0.26, vec2f(0.25, 0.07),
+         vec2f(2.4, 5.3), 0.031, -8.0);
+
+      let la = c - vec2f(0.04, 0.02);
+      let lb = vec2f(0.0, 0.1 + lip_off);
+      let lc = a - vec2f(-0.04, 0.02);
+      let curve_upper = sd_bezier_rep(uv, la, lb, lc);
+      let teeth_upper = sd_teeth(curve_upper.yz, curve_upper.w, 3.7, 0.31, vec2f(0.24, 0.09),
+         vec2f(3.0, 4.0), 0.06, -1.0);
+
+      let mouth = max(curve_lower.x, curve_upper.x);
+      layer_flat(fc, mouth, vec4f(SKIN_COLOR * 0.35, 1.0));
+      var tuv = uv - vec2f(0.0, -0.48 + poff);
+      tuv.x = abs(tuv.x);
+      var tongue = sd_line(tuv, vec2f(0.1, 0.20), vec2f(-0.3, 0.0)) - 0.19 + p.displacement * 0.002;
+      tongue = max(tongue, mouth);
+      layer_flat(fc, tongue, vec4f(BRIGHT_RED, 1.0));
+      layer_stroked(fc, teeth_upper, vec4f(TEETH_COLOR, 1.0), p.stroke * 1.3);
+      layer_stroked(fc, teeth_lower, vec4f(TEETH_COLOR, 1.0), p.stroke * 1.3);
+      let border = smin(abs(curve_lower.x), abs(curve_upper.x), 0.1);
+      layer_flat(fc, border - 0.004, vec4f(BORDER_COLOR, 1.0));
+
+      var huv = uv - vec2f(0.06, -0.38 + poff * 0.4);
+      huv = huv * rot(-0.15);
+      huv *= vec2f(0.3, 1.0);
+      huv.y -= sqrt(pow2(huv.x) + 0.0001) * 0.5;
+      let highlight = sd_circle(huv, max(0.015, ss(-0.8, 1.0, p.shift) * 0.02));
+      draw_highlight(fc, highlight);
+
+      return curve_lower.x - p.stroke * 0.5;
+   }
+
+   fn head_transform(uv0: vec2f, p: Params, amp: f32) -> vec2f {
+      var h = uv0;
+      h.y -= 0.85;
+      h -= vec2f(0.04, 0.1) * p.shift * amp;
+      return h * rot(remap01(p.shift, 0.0, 0.05));
+   }
+
+   fn head_transform_point(q: vec2f, p: Params, amp: f32) -> vec2f {
+      let h = q + vec2f(0.04, 0.1) * p.shift * amp;
+      return h * rot(-remap01(p.shift, 0.0, 0.05));
+   }
+
+   fn make_head(fc: ptr<function, vec4f>, uv0: vec2f, p: Params) -> f32 {
+      let uv = uv0 - vec2f(0.0, 0.8);
+      let egg = sd_egg(vec2f(uv.x, -uv.y), 0.95, 0.3);
+
+      let euv = uv - vec2f(0.84, -0.71);
+      let b = dot(euv - 0.35, vec2f(-4.88, 0.2));
+      var ear = sd_uneven_capsule(euv, vec2f(0.04, -0.04), vec2f(0.17, 0.33), 0.07, 0.20);
+      ear = smax(ear, -b, 0.4);
+      let head = smin(egg, ear, 0.13);
+      layer_stroked(fc, head, vec4f(SKIN_COLOR, 1.0), p.stroke);
+
+      var snail = sd_uneven_capsule(euv, vec2f(0.04, 0.05), vec2f(0.17, 0.35), 0.10, 0.13);
+      snail = smax(snail, -b, 0.87);
+      snail = smax(snail, -egg, 0.4);
+      snail = smax(snail, -sd_circle(euv - vec2f(0.01, 0.15), 0.05), 0.54);
+      layer_stroked(fc, snail, vec4f(vec3f(0.5, 0.1, 0.1) * 0.4, 1.0), p.stroke * 0.7);
+      var snail_inner = sd_uneven_capsule(euv, vec2f(0.08, 0.15), vec2f(0.09, 0.3), 0.03, 0.07);
+      snail_inner = max(snail_inner, snail);
+      layer_stroked(fc, snail_inner, vec4f(vec3f(0.5, 0.1, 0.1) * 0.25, 1.0), p.stroke * 0.9);
+
+      var highlight = 1e9;
+      let base = abs(egg - 0.015) - 0.01;
+      let right = base + smooth_hill(uv.x, -0.62, -0.26, 0.505);
+      highlight = min(highlight, right);
+      var left = base + smooth_hill(uv.x, 0.56, -0.39, 0.58) * 0.1;
+      left = max(left, dot(uv, vec2f(2.14, -0.13)) - 1.82);
+      highlight = min(highlight, left);
+      highlight = max(highlight, egg);
+      var on_ear = abs(ear - 0.015) - 0.01;
+      on_ear += smooth_hill(uv.x, 1.0, -0.61, 0.98) * 0.1;
+      on_ear = max(on_ear, dot(uv, vec2f(-0.54, 0.54)) + 0.88);
+      on_ear = max(on_ear, ear);
+      highlight = min(highlight, on_ear);
+      draw_highlight(fc, highlight);
+
+      return head;
+   }
+
+   fn make_nose(fc: ptr<function, vec4f>, uv0: vec2f, p: Params) {
+      var uv = uv0;
+      uv.y += 0.02;
+      var nuv = vec2f(abs(uv.x), uv.y);
+      uv -= vec2f(0.08, 0.14 + remap01(p.shift, 0.0, 0.15));
+      nuv -= vec2f(0.08, 0.14 + remap01(p.shift, 0.0, 0.15));
+      let fold = vec2f(-1.06, 0.21);
+      nuv.x -= max(0.0, dot(nuv, fold));
+      var shadow = sd_line(uv, vec2f(-0.02, 0.03), vec2f(0.05, 0.04)) - 0.02;
+      let ds = sd_line(uv, vec2f(0.05, 0.06), vec2f(0.06, 0.08 + p.shift * 0.06)) - 0.01;
+      shadow = smin(shadow, ds, 0.10);
+      var nostrils = sd_circle(nuv, 0.04);
+      shadow = max(shadow, -nostrils + 0.008);
+      nostrils = abs(nostrils) - 0.004;
+      nostrils = max(nostrils, dot(nuv - vec2f(0.0, 0.025), vec2f(-0.06, -0.21)));
+      layer_flat(fc, nostrils, vec4f(BORDER_COLOR, 1.0));
+      draw_highlight(fc, shadow);
+   }
+
+   fn translate_rotate(p: vec2f, off: vec2f, a: f32) -> vec2f {
+      return (p - off) * rot(a);
+   }
+
+   fn intersection(d1: f32, d2: f32) -> f32 {
+      let dmin = min(abs(d1), abs(d2));
+      return dmin * sign(d1) * sign(d2);
+   }
+
+   fn make_body(fc: ptr<function, vec4f>, uv: vec2f, p: Params) -> f32 {
+      let left_shoulder = vec2f(0.98, -0.33);
+      let left_top = vec2f(0.51, 1.06);
+      var a = left_shoulder;
+      var b = vec2f(-0.001, -0.29);
+      var c = left_top;
+      var base = sd_bezier_convex(uv, a, b, c);
+      var body = base;
+
+      let right_shoulder = vec2f(-1.16, -0.22);
+      let right_top = vec2f(-0.37, 1.06) + head_transform_point(vec2f(1.0), p, 50.0) * 0.05;
+
+      a = right_top;
+      b = vec2f(-0.16, -0.30);
+      c = right_shoulder;
+      base = sd_bezier_convex(uv, a, b, c);
+      body = intersection(body, base);
+
+      a = left_top;
+      c = right_top;
+      b = (a + c) / 2.0 - vec2f(0.0, 0.1);
+      base = sd_bezier_convex(uv, a, b, c);
+      body = intersection(body, base);
+
+      let right_side = vec2f(-2.14, -1.71);
+      let left_side = vec2f(2.07, -2.17);
+
+      a = right_side;
+      c = left_side;
+      b = (a + c) / 2.0 + vec2f(0.0, -0.1);
+      base = sd_bezier_convex(uv, a, b, c);
+      body = intersection(body, base);
+
+      a = right_shoulder;
+      b = vec2f(-2.3, -0.02);
+      c = right_side;
+      let rbase = sd_bezier_convex(uv, a, b, c);
+      body = intersection(body, rbase);
+
+      a = left_side;
+      b = vec2f(2.79, -0.24);
+      c = left_shoulder;
+      let lbase = sd_bezier_convex(uv, a, b, c);
+      body = intersection(body, lbase);
+
+      let arm = sd_line(uv, vec2f(1.6, -1.03), vec2f(2.76, -1.73)) - 0.5;
+      body = smin(body, arm, 0.1);
+
+      let huv = head_transform(uv, p, 0.5) - vec2f(0.0, -0.15);
+      var head_shadow = sd_egg(vec2f(huv.x, -huv.y), 0.5, 0.07);
+      head_shadow = max(head_shadow, body);
+
+      // Collar bones.
+      var areas = 1e9;
+      var strokes = 1e9;
+      a = vec2f(-0.28, 0.09);
+      b = vec2f(-0.07, -0.53);
+      c = vec2f(-0.64, -0.56);
+      base = sd_bezier_convex(uv, a, b, c);
+      areas = intersection(areas, base);
+      b = vec2f(-0.09, -0.63);
+      base = sd_bezier_convex(uv, a, b, c);
+      areas = intersection(areas, base);
+
+      a = vec2f(-1.27, -0.28);
+      c = vec2f(-0.26, -0.60);
+      b = vec2f(-1.06, -0.52);
+      var bone_base = sd_bezier(uv, a, b, c).x;
+      strokes = min(strokes, abs(bone_base) - 0.005);
+      areas = max(areas, bone_base);
+      var tuv = (uv + vec2f(1.11, 0.345)) * rot(-2.72);
+      var edge = sd_trig_isosceles(tuv, vec2f(0.3, 0.2)) - 0.1;
+      edge = max(edge, bone_base);
+      areas = min(areas, edge);
+      c = vec2f(1.23, -0.43);
+      a = vec2f(0.22, -0.60);
+      b = vec2f(1.18, -0.60);
+      bone_base = sd_bezier(uv, a, b, c).x;
+      strokes = min(strokes, abs(bone_base) - 0.005);
+      tuv = (uv + vec2f(-1.09, 0.47)) * rot(-3.3);
+      edge = sd_trig_isosceles(tuv, vec2f(0.3, 0.2)) - 0.1;
+      edge = max(edge, bone_base);
+      areas = min(areas, edge);
+      a = vec2f(-0.24, -0.61);
+      c = vec2f(0.20, -0.6);
+      b = vec2f(-0.01, -0.84);
+      strokes = smin(strokes, abs(sd_bezier(uv, a, b, c).x) - 0.005, 0.02);
+
+      a = vec2f(0.28, 0.08);
+      b = vec2f(0.14, -0.51);
+      c = vec2f(0.51, -0.60);
+      base = sd_bezier_convex(uv, a, b, c);
+      areas = intersection(areas, base);
+      b = vec2f(0.069, -0.62);
+      base = sd_bezier_convex(uv, a, b, c);
+      areas = intersection(areas, base);
+
+      // Arms.
+      a = vec2f(1.70, -1.17);
+      b = vec2f(1.52, -1.81);
+      c = vec2f(5.63, -4.82);
+      var bz = sd_bezier(uv, a, b, c);
+      areas = min(areas, abs(bz.x) - 0.6 * ss(-0.04, 0.91, bz.y));
+      a = vec2f(-1.31, -1.09);
+      b = vec2f(-1.20, -1.48);
+      c = vec2f(-1.63, -2.13);
+      bz = sd_bezier(uv, a, b, c);
+      areas = min(areas, abs(bz.x) - 0.05 * ss(-0.11, 0.39, bz.y));
+
+      // Chest.
+      a = vec2f(-0.26, -0.98);
+      b = vec2f(0.07, -1.12);
+      c = vec2f(0.23, -2.24);
+      bz = sd_bezier(uv, a, b, c);
+      let cleavage = abs(bz.x) - 0.1 * ss(-0.07, 0.9, bz.y) - 0.025 * pow2(sin(bz.y * 6.32 + 12.76));
+      areas = min(areas, cleavage);
+
+      let w = 0.003;
+      var on_neck = sd_line_y(uv - vec2f(0.17, -0.08), 0.3, w * 2.0);
+      on_neck = smin(on_neck, sd_line_y(uv - vec2f(0.16, 0.02), 0.2, w * 2.0), 0.02);
+      let luv = translate_rotate(uv, vec2f(0.21, 0.0), 0.1);
+      on_neck = min(on_neck, sd_line_y(luv, 0.2, w * 1.5));
+
+      let weirmo = sin(uv.x * 10.0 + p.displacement * 24.0 + 3.1) * 0.003;
+      layer_stroked(fc, body, vec4f(SKIN_COLOR, 1.0), p.stroke);
+      layer_flat(fc, on_neck, vec4f(BLOOD_COLOR, 1.0));
+      layer_flat(fc, head_shadow, vec4f(SKIN_COLOR * 0.01, 0.5));
+      layer_stroked_mask(fc, areas, vec4f(vec3f(0.3, 0.1, 0.1) * 0.25, 0.9), p.stroke, weirmo);
+      layer_flat(fc, strokes + weirmo, vec4f(BORDER_COLOR, 1.0));
+
+      let hbase = abs(body - 0.015) - 0.01;
+      var highlight = hbase + smooth_hill(uv.x, 1.94, -1.05, 0.55) * 0.05;
+      highlight = min(highlight, hbase + smooth_hill(uv.x, -1.63, -0.49, 0.28) * 0.05);
+      highlight = max(highlight, body);
+      draw_highlight(fc, highlight);
+
+      return body;
+   }
+
+   fn make_hair_back(fc: ptr<function, vec4f>, uv: vec2f, p: Params) -> f32 {
+      // Right side.
+      var c = head_transform_point(vec2f(1.16, 1.69), p, 0.75);
+      var b = vec2f(1.49, 0.69);
+      var a = vec2f(3.36, -0.04);
+      let base = sd_bezier(uv, a, b, c);
+      var hair = max(base.x, -uv.x);
+      var cuv = translate_rotate(uv - vec2f(1.0, 1.0) * p.shift * 0.01, vec2f(-0.19, -3.03), -1.11);
+      var cuts = sd_hook(cuv, 4.22, 0.25, 1.0);
+      cuv = translate_rotate(uv - vec2f(1.0, 1.0) * p.shift * 0.02, vec2f(-1.48, -2.51), 5.8);
+      cuts = min(cuts, sd_hook(cuv, 4.22, 0.1, 1.0));
+      cuv = translate_rotate(uv, vec2f(-2.65, -1.53), 5.8);
+      cuts = min(cuts, sd_hook(cuv, 4.22, 0.25, 1.0));
+      cuv = translate_rotate(uv, vec2f(-3.71, -0.12), 6.24);
+      cuts = min(cuts, sd_hook(cuv, 4.22, 0.25, 1.0));
+
+      var highlight = abs(base.x + 0.020) - 0.008;
+      highlight = max(highlight, base.x);
+
+      // Left side.
+      a = head_transform_point(vec2f(-1.53, 2.5), p, 1.0);
+      c = vec2f(-1.66, 0.64);
+      b = vec2f(-0.76, 0.90);
+      var left_base = sd_bezier_convex(uv, a, b, c);
+      a = vec2f(-1.56, 0.66);
+      b = vec2f(-2.98, 0.47);
+      c = head_transform_point(vec2f(-3.15, -0.42), p, 1.0);
+      left_base = min(left_base, sd_bezier_convex(uv, a, b, c));
+      left_base = min(left_base, uv.y);
+      hair = min(hair, max(left_base, uv.x));
+      cuv = translate_rotate(uv, vec2f(-1.01, -1.51), 0.73);
+      cuts = min(cuts, sd_hook(cuv - vec2f(-1.0, 1.0) * p.shift * 0.02, 2.22, 0.25, -1.0));
+      cuv = translate_rotate(uv, vec2f(1.55, -2.34), 0.3);
+      cuts = min(cuts, sd_hook(cuv - vec2f(-1.0, 0.0) * p.shift * 0.02, 4.22, 0.05, -1.0));
+      cuv = translate_rotate(uv, vec2f(2.0, -2.33), 0.33);
+      cuts = min(cuts, sd_hook(cuv, 4.22, 0.3, -1.0));
+      hair = max(hair, -cuts);
+
+      var left_highlight = abs(left_base + 0.025) - 0.011;
+      left_highlight = max(left_highlight, left_base);
+      left_highlight = max(left_highlight, uv.x + 0.8);
+      left_highlight = max(left_highlight, -uv.y + 0.3);
+      highlight = min(highlight, left_highlight);
+      var luv = translate_rotate(uv - vec2f(-1.0, 1.0) * p.shift * 0.02, vec2f(-0.95, -1.49), 0.72);
+      var clight = sd_hook(luv, 2.22, 0.25, -1.0);
+      luv = translate_rotate(uv - vec2f(1.0, 1.0) * p.shift * 0.01, vec2f(-0.33, -3.00), -1.06);
+      clight = min(clight, sd_hook(luv, 4.22, 0.25, 1.0));
+      clight = max(hair + p.stroke * 0.9, clight);
+      highlight = min(highlight, clight);
+
+      let huv = head_transform((uv + vec2f(0.02, 1.02)) * vec2f(2.0, 1.0), p, 1.0);
+      let hair_color = mix(HAIR_COLOR, HAIR_SHADOW_COLOR, aa(sd_circle(huv, 1.6)));
+      layer_stroked(fc, hair, vec4f(hair_color, 1.0), p.stroke * 1.2);
+      draw_highlight(fc, highlight);
+
+      return hair;
+   }
+
+   fn make_hair_front(fc: ptr<function, vec4f>, uv: vec2f, p: Params, dhead: f32, dbody: f32,
+      dbhair: f32) {
+      let head_uv = head_transform(uv, p, 1.0);
+      let cuv = head_uv - vec2f(5.14, -0.81);
+      var right_hair = sd_circle(cuv, 5.99);
+      right_hair = abs(right_hair) - 0.2;
+      right_hair = max(right_hair, cuv.x);
+      right_hair = max(right_hair, -dbody);
+
+      var hbase = abs(right_hair - 0.015) - 0.01;
+      var highlight = hbase + smooth_hill(uv.y, 0.42, -0.67, 1.09) * 0.1;
+      highlight = max(highlight, right_hair);
+      highlight = max(highlight, uv.x + 0.7);
+
+      let suv = (uv - vec2f(2.26, 0.13)) * rot(0.13);
+      var right_hair_shadow = sd_hook(suv, 3.1, 0.19, -1.0);
+      right_hair_shadow = max(right_hair_shadow, -dbody);
+
+      var skin_shadow = -sd_circle(head_uv - vec2f(0.91, -0.32), 1.51);
+      skin_shadow = max(skin_shadow, dhead);
+      skin_shadow = max(skin_shadow, -right_hair);
+      skin_shadow = max(skin_shadow, head_uv.x);
+
+      var a = head_transform_point(vec2f(-0.22, 1.53), p, 0.3);
+      var c = vec2f(-2.9, -1.52);
+      var b = vec2f(-1.11, -1.04);
+      var base = sd_bezier(uv, a, b, c);
+      var right_curl = abs(base.x) - remap(sin(base.y * 4.93 + 1.93), -1.0, 1.0, 0.01, 0.14)
+         + ss(0.43, 1.94, base.y) * 0.1;
+      var huv = uv - vec2f(-3.21, 2.74);
+      huv -= 0.1 * p.shift;
+      huv = huv * rot(0.64);
+      skin_shadow = min(skin_shadow, sd_hook(huv, 3.43, -0.1, 1.0));
+
+      hbase = abs(right_curl - 0.015) - 0.01;
+      var clight = hbase + smooth_hill(base.y, 0.31, -0.15, 0.24) * 0.1;
+      clight = max(clight, right_curl);
+      clight = max(clight, dot(uv, vec2f(0.28, -0.19)) + 0.26);
+      highlight = min(highlight, clight);
+
+      a = head_transform_point(vec2f(1.26, 1.02), p, 0.3);
+      c = vec2f(1.00, -0.24);
+      b = vec2f(1.55, 0.43);
+      base = sd_bezier(uv, a, b, c);
+      var t = base.y;
+      let tt = base.y;
+      var left_curl = abs(base.x) - remap(sin(t * -2.05 + 3.6), -1.0, 1.0, 0.01, 0.20);
+      a = c;
+      c = vec2f(1.28, -1.75);
+      b = vec2f(0.32, -1.07);
+      base = sd_bezier(uv, a, b, c);
+      t = 1.0 - base.y;
+      let sec = abs(base.x) - remap(sin(t * -2.05 + 3.6), -1.0, 1.0, 0.01, 0.20);
+      left_curl = min(left_curl, sec);
+      huv = translate_rotate(uv, vec2f(1.99, -1.3), 0.47);
+      var lcurl_shadow = sd_hook(huv, 1.5, 0.2, -1.0);
+      lcurl_shadow = max(lcurl_shadow, left_curl + p.stroke);
+      huv = translate_rotate(uv, vec2f(-0.19, 0.95), 0.05);
+      var sh = sd_hook(huv, 1.5, 0.2, 1.0);
+      sh = max(sh, -left_curl);
+      sh = max(sh, -dbody);
+      sh = max(sh, dbhair + p.stroke * 1.2);
+      lcurl_shadow = min(lcurl_shadow, sh);
+
+      hbase = abs(left_curl - 0.015) - 0.01;
+      clight = hbase + smooth_hill(tt, 0.54, -0.46, 0.7) * 0.1;
+      clight = max(clight, left_curl);
+      clight = max(clight, dot(uv, vec2f(-0.47, 0.07)) + 0.62);
+      highlight = min(highlight, clight);
+
+      layer_flat(fc, skin_shadow, vec4f((*fc).rgb * 0.2, 0.5));
+      var mask = dot(head_uv, vec2f(5.13, 1.31)) + 3.81;
+      layer_stroked_mask(fc, right_hair, vec4f(HAIR_COLOR, 1.0), p.stroke, mask);
+      mask = dot(suv, vec2f(-3.86, -0.54)) - 12.0;
+      layer_stroked_mask(fc, right_hair_shadow, vec4f(HAIR_SHADOW_COLOR, 1.0), p.stroke * 1.4, mask);
+      layer_stroked(fc, right_curl, vec4f(HAIR_COLOR, 1.0), p.stroke * 1.1);
+      mask = dot(uv, vec2f(0.6, -0.48)) - 0.33;
+      layer_stroked_mask(fc, left_curl, vec4f(HAIR_COLOR, 1.0), p.stroke * 1.4, mask);
+      layer_flat(fc, lcurl_shadow, vec4f(HAIR_SHADOW_COLOR, 1.0));
+
+      draw_highlight(fc, highlight);
+   }
+
+   fn make_blood(fc: ptr<function, vec4f>, uv: vec2f, p: Params, dmouth: f32) {
+      let head_uv = head_transform(uv, p, 1.0);
+      var blood = 1e9;
+
+      let w = 0.003;
+      var luv = translate_rotate(head_uv, vec2f(0.64, 0.04), -0.53);
+      var lines = sd_line_y(luv, 0.15, w);
+      luv = translate_rotate(head_uv, vec2f(0.66, 0.07), -0.53);
+      lines = min(lines, sd_line_y(luv, 0.11, w));
+      luv = translate_rotate(head_uv, vec2f(0.68, 0.09), -0.63);
+      lines = min(lines, sd_line_y(luv, 0.09, w * 1.5));
+      blood = min(blood, lines);
+
+      luv = translate_rotate(head_uv, vec2f(0.55, -0.18), -0.1);
+      var on_chin = sd_line_y(luv, 0.15, 0.015);
+      on_chin = smin(on_chin, sd_circle(head_uv - vec2f(0.57, -0.24), 0.015), 0.09);
+      let cut_plane = dot(head_uv, vec2f(0.71, 0.52)) - 0.36;
+      on_chin = max(on_chin, cut_plane);
+      blood = min(blood, on_chin);
+
+      var on_mouth = sd_circle(head_uv - vec2f(0.24, -0.53), 0.016);
+      on_mouth = smin(on_mouth, sd_line_y(head_uv - vec2f(0.235, -0.53), 0.34, w * 2.5), 0.05);
+      on_mouth = max(on_mouth, -sd_line_y(head_uv - vec2f(0.22, -0.535), 0.19, w * 3.5));
+      let poff = remap01(p.shift, -0.05, 0.05);
+      luv = translate_rotate(uv, vec2f(0.19 + poff * 0.3, 0.64 + poff * 1.40), 0.9);
+      let s = 0.12;
+      on_mouth = smin(on_mouth,
+         sd_line_y(luv / s, 1.4, 0.0025) * s - fbm(head_uv * 2.73 + 0.1, 4.0) * s, 0.06);
+      on_mouth = smin(on_mouth, dmouth + 0.004, 0.07);
+      on_mouth = max(on_mouth, -dmouth + 0.002);
+      blood = min(blood, on_mouth);
+
+      layer_flat(fc, blood, vec4f(BLOOD_COLOR, 1.0));
+   }
+
+   @fragment
+   fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+      let res = sunbird.resolution;
+      // Shadertoy counts pixels from the bottom left.
+      let frag = vec2f(pos.x, res.y - pos.y);
+      var uv = (2.0 * frag - res) / res.y;
+      uv *= 1.5;
+      uv.y -= 0.1;
+      let time = sunbird.time;
+
+      let t = time + 0.1;
+      uv += (vec2f(fbm(vec2f(t, 0.0), 3.0), fbm(vec2f(t, 1.0), 3.0)) * 2.0 - 1.0) * 0.025
+         * (1.0 - length(uv * 0.05));
+      var p: Params;
+      p.time = time;
+      p.shift = cos(p.time) * 0.5 + 0.5;
+      p.displacement = fbm(uv * 2.91, 2.0) * 0.42;
+      p.stroke = fwidth(uv.y) * 0.5 + p.displacement * 0.05;
+
+      uv = uv * rot(0.05);
+
+      var final_color = vec4f(background(uv), 1.0);
+      let dbhair = make_hair_back(&final_color, uv, p);
+      let dbody = make_body(&final_color, uv, p);
+      let head_uv = head_transform(uv, p, 1.0);
+      // The head only above uv.y = -0.1. It is drawn everywhere and then picked, not drawn in a
+      // branch, since its edges use fwidth, which WebGPU only allows outside per-pixel branches.
+      var head_color = final_color;
+      let head_d = make_head(&head_color, head_uv, p);
+      let mouth_d = make_mouth(&head_color, head_uv, p);
+      make_nose(&head_color, head_uv, p);
+      make_blood(&head_color, uv, p, mouth_d);
+      let above = uv.y > -0.1;
+      final_color = select(final_color, head_color, above);
+      let dhead = select(1e9, head_d, above);
+      make_hair_front(&final_color, uv, p, dhead, dbody, dbhair);
+
+      var col = mix(final_color.rgb, vec3f(0.0), ss(1.50, -2.84, uv.y));
+      col = clamp(col, vec3f(0.0), vec3f(1.0));
+      col = pow(col, vec3f(1.0 / 1.9));
+      col = smoothstep(vec3f(0.0), vec3f(1.0), col);
+      col = pow(col, vec3f(1.74, 1.71, 1.48));
+
+      let in_uv = frag / res;
+      col *= sat(pow(500.0 * in_uv.x * in_uv.y * (1.0 - in_uv.x) * (1.0 - in_uv.y), 0.256));
+
+      col += noise(uv * 500.0) * 0.015 * ss(-1.47, 0.58, uv.y);
+      return vec4f(col, 1.0);
+   }
+}
