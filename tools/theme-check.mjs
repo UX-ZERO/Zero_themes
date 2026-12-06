@@ -3,7 +3,8 @@
 // Sunbird 0.3 themes Discord through its own table of named colors (Mana tokens): a theme sets
 // custom properties in `:root`, and optionally in `.theme-dark` and `.theme-light` for each of
 // Discord's modes. A few broad ones (the backgrounds, the accent, the text) fan out to every token
-// of their family; any other `--<token>` sets that one color.
+// of their family; any other `--<token>` sets that one color. A theme can also hold a background
+// shader, in WGSL, which the builds of Sunbird that draw theme shaders run behind the window.
 
 export const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
@@ -132,6 +133,212 @@ function luminance([r, g, b]) {
 export function contrast(a, b) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+/*
+ * Shaders: an `@shader background { ... }` block holds WGSL that Sunbird draws behind Discord's
+ * whole window, on the builds that draw theme shaders. It is cut out before the stylesheet is
+ * read, as Sunbird does (`crates/themes/src/shader.rs`): WGSL comments may hold quotes or braces.
+ */
+
+const MAX_SHADER_BYTES = 64 * 1024;
+/** What Discord drives in `sunbird`, past the time and the window's size. */
+export const SIGNALS = ['mouse', 'mouse_down', 'focused', 'message', 'mention', 'dm', 'sent', 'typing',
+  'voice_changed', 'in_voice', 'messages', 'date', 'audio'];
+
+/** How many characters of space and `/* *\/` comments `text` starts with. */
+function cssSpace(text) {
+  let at = 0;
+  for (;;) {
+    while (at < text.length && /\s/.test(text[at])) at++;
+    if (!text.startsWith('/*', at)) return at;
+    const end = text.indexOf('*/', at + 2);
+    if (end < 0) return text.length;
+    at = end + 2;
+  }
+}
+
+/** `@shader <name> {` at `at`: the name and where `{` is, or null. */
+function shaderHeader(css, at) {
+  if (css.slice(at, at + 7).toLowerCase() !== '@shader') return null;
+  const after = css.slice(at + 7);
+  const start = cssSpace(after);
+  if (!start) return null;
+  const name = /^[A-Za-z0-9_-]+/.exec(after.slice(start))?.[0];
+  if (!name) return null;
+  const brace = start + name.length + cssSpace(after.slice(start + name.length));
+  return after[brace] === '{' ? { name, open: at + 7 + brace } : null;
+}
+
+/** Where the `}` closing a WGSL block opened before `from` is, past `//` and nested `/* *\/` comments, or -1. */
+function wgslBlockEnd(css, from) {
+  let depth = 1;
+  for (let at = from; at < css.length; at++) {
+    if (css.startsWith('//', at)) {
+      while (at < css.length && !/[\n\r\v\f\u0085\u2028\u2029]/.test(css[at])) at++;
+    } else if (css.startsWith('/*', at)) {
+      let nested = 1;
+      at += 2;
+      while (at < css.length && nested) {
+        if (css.startsWith('/*', at)) {
+          nested++;
+          at += 2;
+        } else if (css.startsWith('*/', at)) {
+          nested--;
+          at += 2;
+        } else {
+          at++;
+        }
+      }
+      at--;
+    } else if (css[at] === '{') {
+      depth++;
+    } else if (css[at] === '}' && --depth === 0) {
+      return at;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Splits the top-level `@shader` blocks off `css`: `rest` is the stylesheet without them, and
+ * each block gives its name, its code and the line of the file its code starts on.
+ */
+export function extractShaders(css) {
+  const shaders = [];
+  let rest = '';
+  let copied = 0;
+  let depth = 0;
+  // Whether a rule can start here, the only place `@shader` is one.
+  let starts = true;
+  let at = css.startsWith('﻿') ? 1 : 0;
+  while (at < css.length) {
+    const c = css[at];
+    if (css.startsWith('/*', at)) {
+      const end = css.indexOf('*/', at + 2);
+      at = end < 0 ? css.length : end + 2;
+    } else if (c === '"' || c === "'") {
+      starts = false;
+      at++;
+      while (at < css.length && css[at] !== c) at += css[at] === '\\' ? 2 : 1;
+      at++;
+    } else if (c === '\\') {
+      starts = false;
+      at += 2;
+    } else if (c === '{' || c === '}' || c === ';') {
+      if (c === '{') depth++;
+      if (c === '}') depth = Math.max(0, depth - 1);
+      starts = true;
+      at++;
+    } else if (c === '@' && depth === 0 && starts) {
+      const header = shaderHeader(css, at);
+      if (!header) {
+        starts = false;
+        at++;
+        continue;
+      }
+      const close = wgslBlockEnd(css, header.open + 1);
+      const end = close < 0 ? css.length : close;
+      shaders.push({
+        name: header.name,
+        code: css.slice(header.open + 1, end),
+        line: css.slice(0, header.open).split('\n').length,
+        closed: close >= 0,
+      });
+      rest += css.slice(copied, at);
+      at = Math.min(end + 1, css.length);
+      copied = at;
+    } else {
+      starts &&= /\s/.test(c);
+      at++;
+    }
+  }
+  return { rest: rest + css.slice(copied), shaders };
+}
+
+/** WGSL without its comments, for looking at the names it uses. */
+function uncommented(code) {
+  let out = '';
+  for (let at = 0; at < code.length; at++) {
+    if (code.startsWith('//', at)) {
+      while (at < code.length && !/[\n\r\v\f\u0085\u2028\u2029]/.test(code[at])) at++;
+      out += '\n';
+    } else if (code.startsWith('/*', at)) {
+      let nested = 1;
+      at += 2;
+      while (at < code.length && nested) {
+        if (code.startsWith('/*', at)) {
+          nested++;
+          at += 2;
+        } else if (code.startsWith('*/', at)) {
+          nested--;
+          at += 2;
+        } else {
+          at++;
+        }
+      }
+      at--;
+      out += ' ';
+    } else {
+      out += code[at];
+    }
+  }
+  return out;
+}
+
+/**
+ * Checks the theme's shaders and its `@backdrop` and `@resolution`, as Sunbird reads them, and
+ * returns what the catalog says of its background shader, or null without one. The code itself
+ * is compiled where it runs: Sunbird reports its errors, and so does the site's preview.
+ */
+function checkShaders(shaders, fields, errors, warnings) {
+  for (const shader of shaders) {
+    if (!shader.closed) errors.push(`@shader ${shader.name}: the block is not closed`);
+    if (shader.name.toLowerCase() !== 'background') errors.push(`@shader ${shader.name}: Sunbird only draws "@shader background"`);
+  }
+  const backgrounds = shaders.filter((shader) => shader.name.toLowerCase() === 'background');
+  if (backgrounds.length > 1) errors.push('the theme has more than one @shader background: Sunbird draws the last one only, keep one');
+  const background = backgrounds.at(-1);
+
+  const backdrop = fields.backdrop?.toLowerCase();
+  if (backdrop && !['blur', 'clear'].includes(backdrop)) errors.push(`@backdrop must be blur or clear (got "${fields.backdrop}")`);
+  let resolution;
+  if (fields.resolution) {
+    resolution = Number(fields.resolution.replace(/\s*%$/, ''));
+    if (!Number.isInteger(resolution) || resolution < 25 || resolution > 100) {
+      errors.push(`@resolution must be a percent from 25 to 100, like 50% (got "${fields.resolution}")`);
+    }
+  }
+  if (fields.image) errors.push('@image is not taken yet: the store has no way to ship a picture with a theme');
+  if (!background) {
+    for (const key of ['backdrop', 'resolution']) if (fields[key]) warnings.push(`@${key} only applies to a theme with a @shader background`);
+    return null;
+  }
+
+  const bytes = new TextEncoder().encode(background.code).length;
+  if (bytes > MAX_SHADER_BYTES) errors.push(`the shader is ${bytes} bytes, over Sunbird's limit of ${MAX_SHADER_BYTES}`);
+  const code = uncommented(background.code);
+  const entries = [...code.matchAll(/@fragment\s+fn\s+([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]);
+  const state = entries.includes('state');
+  const mains = entries.filter((entry) => entry !== 'state');
+  if (!mains.length) errors.push('the shader has no @fragment function: it needs one returning @location(0) vec4f');
+  if (mains.length > 1) errors.push('the shader has more than one @fragment function: keep one, plus `state` for a buffer');
+  if (/\bsunbird_(?:buffer|texel)\b/.test(code) && !state) {
+    errors.push('sunbird_buffer reads what `state` draws: add a @fragment fn state returning @location(0) vec4f');
+  }
+  if (/\bsunbird_(?:image|cover)\b/.test(code)) errors.push('the shader reads a picture, which the store cannot ship with a theme yet');
+
+  const reads = new Set();
+  for (const match of code.matchAll(/\.\s*([a-z_]+)\b/g)) if (SIGNALS.includes(match[1])) reads.add(match[1]);
+  return {
+    code: background.code,
+    line: background.line,
+    entry: mains[0] ?? null,
+    state,
+    ...(backdrop ? { backdrop } : {}),
+    ...(resolution ? { resolution } : {}),
+    reads: SIGNALS.filter((signal) => reads.has(signal)),
+  };
 }
 
 /** The `@key value` lines of the first block comment. */
@@ -334,9 +541,12 @@ export function checkTheme(name, css) {
   const mode = fields.mode?.toLowerCase();
   if (mode && !['dark', 'light'].includes(mode)) errors.push(`@mode must be dark or light (got "${fields.mode}")`);
 
+  const { rest, shaders } = extractShaders(css);
+  const shader = checkShaders(shaders, fields, errors, warnings);
+
   // Blocks of custom properties and comments, nothing else: no imports, URLs or component rules,
   // which Sunbird would ignore anyway.
-  const body = css.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+  const body = rest.replace(/\/\*[\s\S]*?\*\//g, '').trim();
   if (/url\(|@import|expression\(/i.test(body)) errors.push('a theme holds colors only: no url(), @import or scripts');
   const order = [];
   const scopes = parseScopes(body, errors, order);
@@ -374,6 +584,13 @@ export function checkTheme(name, css) {
   if (!mode && !adapts && main.light) {
     warnings.push('the chat is light: add "@mode light" to the header, so Sunbird shades it as a light theme');
   }
+  // See-through backgrounds let the shader show, so the contrast above only holds where it is dark.
+  if (shader) {
+    const clear = ['bg-primary', 'bg-secondary'].filter((key) => main.colors[key]?.length === 9);
+    if (clear.length) {
+      warnings.push(`${clear.map((key) => `--${key}`).join(' and ')} ${clear.length > 1 ? 'are' : 'is'} see-through: text also sits on the shader, so check it stays readable over its brightest parts`);
+    }
+  }
 
   return {
     name,
@@ -387,6 +604,7 @@ export function checkTheme(name, css) {
     tokens: main.tokens,
     radiusScale: main.radiusScale,
     ...(light ? { lightColors: light.colors, lightTokens: light.tokens } : {}),
+    shader,
     errors: [...new Set(errors)],
     warnings,
   };

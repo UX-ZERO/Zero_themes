@@ -107,6 +107,35 @@ refuses the other order.
 A light theme that does not change with the mode says so with `@mode light` in the header, so
 Sunbird shades it as a light theme (hovers get darker, not lighter).
 
+### Shaders
+
+A theme can draw an animated background with a shader: an `@shader background` block of WGSL,
+drawn behind Discord's whole window. Released Sunbird does not draw them yet, so the store lists
+these themes as coming soon, with a live preview on the site and no download.
+
+```css
+:root {
+  --app-frame-background: rgb(0 0 0 / 0%);
+  --bg-primary: rgb(8 10 26 / 5%);
+}
+
+@shader background {
+  @fragment
+  fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let uv = pos.xy / sunbird.resolution;
+    return vec4f(uv, 0.5 + 0.5 * sin(sunbird.time), 1.0);
+  }
+}
+```
+
+The shader reads `sunbird`: the window's `resolution` and `scale`, the `mouse` and `mouse_down`,
+the `time` in seconds, the `date` and Discord's events (`message`, `mention`, `dm`, `sent`,
+`typing` and `voice_changed`, each the seconds since it last happened), `in_voice`, and `audio`,
+how loud Discord's sound is. See-through backgrounds let it show. A second `@fragment fn state`
+draws into a buffer that the next frame reads back with `sunbird_buffer`. In the header,
+`@backdrop blur` shows the blurred desktop where the shader is transparent, and `@resolution 50%`
+draws it at half the window's size. The themes in this folder that have one are examples.
+
 ## Ports of other palettes
 
 A theme made from someone else's palette, like Dracula or Nord, credits it in the header: `@source`

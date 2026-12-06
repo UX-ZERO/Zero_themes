@@ -11,6 +11,9 @@ const ASSETS = 'https://assets.ultracord.dev/';
 // The deploy workflow uploads each theme version here, where GitHub counts the downloads.
 const RELEASE = 'https://github.com/acasamit/ultracord/releases/download/themes/';
 const dist = join(root, 'dist');
+// Released Sunbird does not draw theme shaders yet. Until a release does, a theme with one is
+// listed as coming soon: the site shows its preview, without a download.
+const SHADERS_RELEASED = false;
 
 await rm(dist, { recursive: true, force: true });
 
@@ -29,6 +32,11 @@ function commitDates(file) {
   }
 }
 
+/** What the catalog says of a theme's background shader. */
+function shaderEntry({ code, entry, state, backdrop, resolution, reads }) {
+  return { code, entry, ...(state ? { state } : {}), ...(backdrop ? { backdrop } : {}), ...(resolution ? { resolution } : {}), reads };
+}
+
 const themesOut = join(dist, 'themes');
 await mkdir(themesOut, { recursive: true });
 const themeIndex = [];
@@ -41,6 +49,7 @@ for (const name of await listThemes()) {
   const bytes = Buffer.from(theme.css, 'utf8');
   await writeFile(join(themesOut, theme.file), bytes);
   const { name: title, description, version, author, source, license } = theme.fields;
+  const soon = Boolean(theme.shader) && !SHADERS_RELEASED;
   themeIndex.push({
     name,
     ...commitDates(`themes/${name}/${theme.file}`),
@@ -50,7 +59,7 @@ for (const name of await listThemes()) {
     author,
     ...(source ? { source, license } : {}),
     url: `${ASSETS}themes/${theme.file}`,
-    download: `${RELEASE}${name}-${version}.theme.css`,
+    ...(soon ? { comingSoon: true } : { download: `${RELEASE}${name}-${version}.theme.css` }),
     // The broad colors and the other tokens it sets, in its dark look (its light one with
     // `@mode light`). A theme that follows Discord's mode has its light look too.
     ...(theme.mode ? { mode: theme.mode } : {}),
@@ -58,6 +67,8 @@ for (const name of await listThemes()) {
     ...(Object.keys(theme.tokens).length ? { tokens: theme.tokens } : {}),
     ...(theme.lightColors ? { light: { colors: theme.lightColors, tokens: theme.lightTokens } } : {}),
     ...(typeof theme.radiusScale === 'number' ? { radiusScale: theme.radiusScale } : {}),
+    // The background shader's WGSL, which the site runs for the preview, and what it reads.
+    ...(theme.shader ? { shader: shaderEntry(theme.shader) } : {}),
     size: bytes.length,
     sha256: createHash('sha256').update(bytes).digest('hex'),
   });

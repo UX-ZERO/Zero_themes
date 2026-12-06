@@ -49,7 +49,8 @@ jobs:
           fi
           existing=$(gh release view themes --json assets --jq '.assets[].name')
           mkdir -p release
-          for row in $(jq -r '.[] | "\(.name)@\(.version)"' dist/themes/index.json); do
+          # A theme that is coming soon has no download yet.
+          for row in $(jq -r '.[] | select(.download) | "\(.name)@\(.version)"' dist/themes/index.json); do
             name=${row%@*}
             file="$name-${row#*@}.theme.css"
             if ! grep -qxF "$file" <<< "$existing"; then
