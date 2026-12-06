@@ -136,6 +136,9 @@ draws into a buffer that the next frame reads back with `sunbird_buffer`. In the
 `@backdrop blur` shows the blurred desktop where the shader is transparent, and `@resolution 50%`
 draws it at half the window's size. The themes in this folder that have one are examples.
 
+Most phones cannot run a shader in the browser. Put a still of yours next to the theme as
+`<name>.webp`, 960 by 600 pixels and under 300 KB, and the site shows it there instead.
+
 ## Ports of other palettes
 
 A theme made from someone else's palette, like Dracula or Nord, credits it in the header: `@source`

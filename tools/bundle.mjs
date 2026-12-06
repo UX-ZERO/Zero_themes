@@ -3,7 +3,7 @@
 // every file.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inspectTheme, listThemes, root } from './themes.mjs';
 
@@ -32,9 +32,34 @@ function commitDates(file) {
   }
 }
 
+// A shader theme can come with `<name>.webp`, a still of its shader that the site shows where the
+// browser cannot run it, like most phones. 960x600, as Discord's window at 1120x700 scaled down.
+const MAX_STILL_BYTES = 300 * 1024;
+
+/** The theme's still, copied next to it, or null without one. */
+async function still(name) {
+  const file = join(root, 'themes', name, `${name}.webp`);
+  const size = await stat(file).then((info) => info.size, () => null);
+  if (size === null) return null;
+  if (size > MAX_STILL_BYTES) {
+    console.error(`theme ${name}: ${name}.webp is ${size} bytes, over ${MAX_STILL_BYTES}`);
+    process.exit(1);
+  }
+  await copyFile(file, join(themesOut, `${name}.webp`));
+  return `${ASSETS}themes/${name}.webp`;
+}
+
 /** What the catalog says of a theme's background shader. */
-function shaderEntry({ code, entry, state, backdrop, resolution, reads }) {
-  return { code, entry, ...(state ? { state } : {}), ...(backdrop ? { backdrop } : {}), ...(resolution ? { resolution } : {}), reads };
+function shaderEntry({ code, entry, state, backdrop, resolution, reads }, picture) {
+  return {
+    code,
+    entry,
+    ...(state ? { state } : {}),
+    ...(backdrop ? { backdrop } : {}),
+    ...(resolution ? { resolution } : {}),
+    reads,
+    ...(picture ? { still: picture } : {}),
+  };
 }
 
 const themesOut = join(dist, 'themes');
@@ -68,7 +93,7 @@ for (const name of await listThemes()) {
     ...(theme.lightColors ? { light: { colors: theme.lightColors, tokens: theme.lightTokens } } : {}),
     ...(typeof theme.radiusScale === 'number' ? { radiusScale: theme.radiusScale } : {}),
     // The background shader's WGSL, which the site runs for the preview, and what it reads.
-    ...(theme.shader ? { shader: shaderEntry(theme.shader) } : {}),
+    ...(theme.shader ? { shader: shaderEntry(theme.shader, await still(name)) } : {}),
     size: bytes.length,
     sha256: createHash('sha256').update(bytes).digest('hex'),
   });
