@@ -15,10 +15,13 @@ const dist = join(root, 'dist');
 // Sunbird's catalog has the Shader Background plugin, which draws them. Set to false, a theme with
 // a shader would be listed as coming soon: the site shows its preview, without a download.
 const SHADERS_RELEASED = true;
-// Released Shader Background (0.1.0) has no theme settings, named pictures or `sunbird.typed`
-// yet: sunbird-tools/plugins#2 adds them. Until a release has them, a theme's settings are written
-// into its file as their defaults, and one that needs the rest says so (`needsUpdate`).
+// Released Shader Background has no theme settings, named pictures or `sunbird.typed` yet:
+// sunbird-tools/plugins#2 adds them. Until a release has them, a theme's settings are written into
+// its file as their defaults, its pictures are packed into one when compat/ has them (compat.mjs),
+// and one that still needs the rest says so (`needsUpdate`). Set to true once released, then
+// compat/ and compat.mjs can go.
 const SETTINGS_RELEASED = false;
+const { releasedTheme } = SETTINGS_RELEASED ? {} : await import('./compat.mjs');
 const NEWER_SIGNALS = ['typed', 'began_typing'];
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 
@@ -115,11 +118,15 @@ for (const name of names) {
   }
   // The tags go in the catalog, not in the file people download.
   const { css: withPictures, images } = await pictures(name, { ...theme, css: withoutTags(theme.css) });
-  const needsUpdate = Boolean(theme.shader) && !SETTINGS_RELEASED &&
+  const newer = Boolean(theme.shader) && !SETTINGS_RELEASED &&
     (images.some((image) => image.name) || theme.shader.reads.some((signal) => NEWER_SIGNALS.includes(signal)));
+  // Its pictures packed into one and the edits compat/ gives, for released Shader Background.
+  const released = newer ? await releasedTheme(name, withoutTags(theme.css), theme.shader.images) : null;
+  const needsUpdate = newer && !released;
   // Without settings in released Shader Background, a theme that runs there gets its defaults.
   const baked = Boolean(theme.shader?.params) && !SETTINGS_RELEASED && !needsUpdate;
-  const file = baked ? bakeParams(withPictures, theme.shader.params) : withPictures;
+  const runs = released ?? withPictures;
+  const file = baked ? bakeParams(runs, theme.shader.params) : runs;
   const bytes = Buffer.from(file, 'utf8');
   await writeFile(join(themesOut, theme.file), bytes);
   const { name: title, description, version, author, source, license } = theme.fields;

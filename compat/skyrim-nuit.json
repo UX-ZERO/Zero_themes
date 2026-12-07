@@ -1,0 +1,70 @@
+{
+  "file": "skyrim-nuit.png",
+  "size": [
+    4076,
+    2880
+  ],
+  "pictures": [
+    {
+      "name": "",
+      "file": "skyrim-nuit.jpg",
+      "sha256": "3209531cf23982064e9d806280997db297bc84fbaa60fc27fd2ed2282c952eb0",
+      "rect": [
+        0,
+        0,
+        2560,
+        1440
+      ]
+    },
+    {
+      "name": "mask",
+      "file": "skyrim-nuit-mask.png",
+      "sha256": "225f7722b98a3ec9c70c5817f99a391ccb2ff960bf54b6b2e54e7641854be954",
+      "rect": [
+        2560,
+        1440,
+        1280,
+        720
+      ]
+    },
+    {
+      "name": "lights",
+      "file": "skyrim-nuit-lights.png",
+      "sha256": "a3681a940653e2e8e0fce7b9e780c86830e85e16519f0aa80bbc2a12048c4080",
+      "rect": [
+        0,
+        1440,
+        2560,
+        1440
+      ]
+    },
+    {
+      "name": "blades",
+      "file": "skyrim-nuit-blades.png",
+      "sha256": "e29001587f36ded5f936e668f445a10cca1cb7f660cf1440f2a3e9a81e8316dd",
+      "rect": [
+        3840,
+        1440,
+        140,
+        140
+      ]
+    },
+    {
+      "name": "sky",
+      "file": "skyrim-nuit-sky.png",
+      "sha256": "220ea604130b308584b618f257d4d4acd6eea3dc18191dc69fb4ffddbf7d293e",
+      "rect": [
+        3980,
+        1440,
+        96,
+        54
+      ]
+    }
+  ],
+  "edits": [
+    {
+      "find": "      // Snow while you type. Flakes come in over five seconds and thin out\n      // once Discord's ten seconds pass without a notice from you, or as\n      // soon as you send, and come back from there if you go on typing.\n      var yours = smoothstep(0.0, 5.0, sunbird.began_typing)\n         * (1.0 - smoothstep(11.0, 15.0, sunbird.typed));\n      if (sunbird.sent < sunbird.typed) {\n         yours *= 1.0 - smoothstep(0.0, 4.0, sunbird.sent);\n      } else if (sunbird.sent < sunbird.began_typing) {\n         let left = 1.0 - smoothstep(0.0, 4.0, sunbird.sent - sunbird.typed);\n         yours *= mix(left, 1.0, smoothstep(0.0, 4.0, sunbird.typed));\n      }\n",
+      "replace": "      // Released Shader Background cannot tell your typing from others', so\n      // snow falls while someone else types.\n      let yours = 1.0 - smoothstep(11.0, 15.0, sunbird.typing);\n"
+    }
+  ]
+}

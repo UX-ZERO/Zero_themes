@@ -1,0 +1,98 @@
+{
+  "file": "elden-ring-dragon-fight.png",
+  "size": [
+    3864,
+    3178
+  ],
+  "pictures": [
+    {
+      "name": "",
+      "file": "elden-ring-dragon-fight.jpg",
+      "sha256": "708635941679baa5d3b416f24d3d6e75ff2761bbeb5d1e670819bf7ce0627edf",
+      "rect": [
+        0,
+        0,
+        2576,
+        1449
+      ]
+    },
+    {
+      "name": "masks",
+      "file": "elden-ring-dragon-fight-masks.png",
+      "sha256": "6b333a9801a8638da4ccc1bd4c0be6a41c3e10db877818c376238c84e08de5d5",
+      "rect": [
+        0,
+        1449,
+        2576,
+        1449
+      ]
+    },
+    {
+      "name": "sky",
+      "file": "elden-ring-dragon-fight-sky.png",
+      "sha256": "766f01d78446beaa2a80661fcad683d4b2149226a2a8a5f546f7a19f90c519a6",
+      "rect": [
+        2576,
+        1449,
+        1288,
+        724
+      ]
+    },
+    {
+      "name": "glow",
+      "file": "elden-ring-dragon-fight-glow.png",
+      "sha256": "f2d90692ccf9de79989874d625c7714024757095b5fb5b502d32c5f10bc17e82",
+      "rect": [
+        720,
+        2898,
+        322,
+        181
+      ]
+    },
+    {
+      "name": "tail",
+      "file": "elden-ring-dragon-fight-tail.png",
+      "sha256": "f43c48b7cbc9aa8cad4fd7634c4c9c0653299c0ba7748c6fd0fbc5f9159c153c",
+      "rect": [
+        0,
+        2898,
+        360,
+        280
+      ]
+    },
+    {
+      "name": "tail_field",
+      "file": "elden-ring-dragon-fight-tail-field.png",
+      "sha256": "88b5115f6a99b0251aa006a161dc7e821250a64762d738ab2dfa03cc3a57a518",
+      "rect": [
+        360,
+        2898,
+        360,
+        280
+      ]
+    },
+    {
+      "name": "plume",
+      "file": "elden-ring-dragon-fight-plume.png",
+      "sha256": "106ca2ad3a38fc228ad7633886a3c1e564a25c4bad526fd117ebcf7fa1b21ca9",
+      "rect": [
+        1042,
+        2898,
+        150,
+        80
+      ]
+    },
+    {
+      "name": "plume_field",
+      "file": "elden-ring-dragon-fight-plume-field.png",
+      "sha256": "6d3617fd31fc739e61528023f2e0629c77492a125b586514ce71463084b45e3b",
+      "rect": [
+        1192,
+        2898,
+        150,
+        80
+      ]
+    }
+  ],
+  "edits": []
+}

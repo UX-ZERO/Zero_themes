@@ -1,0 +1,54 @@
+{
+  "file": "hollow-knight-hallownest.png",
+  "size": [
+    3038,
+    2898
+  ],
+  "pictures": [
+    {
+      "name": "",
+      "file": "hollow-knight-hallownest.jpg",
+      "sha256": "2e0736ffe9738baebe4ceb660e957695c279865c54a2bec5c721b4e205e826c6",
+      "rect": [
+        0,
+        0,
+        2576,
+        1449
+      ]
+    },
+    {
+      "name": "masks",
+      "file": "hollow-knight-hallownest-masks.png",
+      "sha256": "302266c959217f7fe09dc256855c42dfeb28c8295cd60bf06de60910f8872df9",
+      "rect": [
+        0,
+        1449,
+        2576,
+        1449
+      ]
+    },
+    {
+      "name": "sign",
+      "file": "hollow-knight-hallownest-sign.png",
+      "sha256": "39365d3009eb5c7f1bae6c7dcfb428fb8b9f743ccd9bee4e520ed804d04c824c",
+      "rect": [
+        2576,
+        1449,
+        140,
+        184
+      ]
+    },
+    {
+      "name": "glow",
+      "file": "hollow-knight-hallownest-glow.png",
+      "sha256": "06b4a0be3996b7fa318650bb6d3961cdb10f1ec71f721d291e48059e21778956",
+      "rect": [
+        2716,
+        1449,
+        322,
+        181
+      ]
+    }
+  ],
+  "edits": []
+}

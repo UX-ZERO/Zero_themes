@@ -1,0 +1,65 @@
+{
+  "file": "jojo-kars.png",
+  "size": [
+    3840,
+    1350
+  ],
+  "pictures": [
+    {
+      "name": "",
+      "file": "jojo-kars.jpg",
+      "sha256": "c1ebfd8338fd1633e76c6e2098c82b205c332c2a0d09ec7aac9c3d4fd4ad914f",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "masks",
+      "file": "jojo-kars-masks.png",
+      "sha256": "a518332211117db822535dfb3cb1163f8980039feb391dbde183726df857b447",
+      "rect": [
+        1920,
+        0,
+        1920,
+        1080
+      ]
+    },
+    {
+      "name": "glow",
+      "file": "jojo-kars-glow.png",
+      "sha256": "a3434124b04f6f54fe6a24ef8202ed163d5ac4ab7c2b9fd3d0ea3d2b344b9866",
+      "rect": [
+        0,
+        1080,
+        480,
+        270
+      ]
+    },
+    {
+      "name": "skies",
+      "file": "jojo-kars-skies.png",
+      "sha256": "6093685683218b124ea0ea71899fcfa4f9b64984ca4a0f001f2f25cbeb6c1f2c",
+      "rect": [
+        480,
+        1080,
+        480,
+        270
+      ]
+    },
+    {
+      "name": "go",
+      "file": "jojo-kars-go.png",
+      "sha256": "f3b1f8d61fc8bdae52a8f72e1bd1b96bd13b0961005378f11938d43792bd5b59",
+      "rect": [
+        960,
+        1080,
+        256,
+        256
+      ]
+    }
+  ],
+  "edits": []
+}
