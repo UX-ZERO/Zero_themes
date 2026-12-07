@@ -1,0 +1,148 @@
+/**
+ * @name Negative 95
+ * @description Dark negative Windows 95 color scheme with classic red accents.
+ * @author toxin.zero
+ * @tags retro, minimal
+ * @version 1.0.0
+ * @mode dark
+ */
+
+:root {
+    /* ========================================
+       NEGATIVE WINDOWS 95 COLOR PALETTE
+       ======================================== */
+
+    /* Inverted classic gray surfaces */
+    --bg-tertiary: #3F3F3F;
+    --bg-secondary: #3F3F3F;
+    --bg-primary: #000000;
+    --bg-elevated: #202020;
+
+    /* Red replaces the original Windows navy blue */
+    --accent-color: #FF0000;
+
+    /* Inverted system typography */
+    --text-normal: #FFFFFF;
+    --text-muted: #7F7F7F;
+
+    /* Inverted classic gray border */
+    --ui-border-color: #7F7F7F;
+
+    /* ========================================
+       BACKGROUND SURFACES
+       ======================================== */
+
+    --background-primary: #000000;
+    --background-secondary: #3F3F3F;
+    --background-secondary-alt: #303030;
+    --background-tertiary: #3F3F3F;
+    --background-floating: #202020;
+
+    /* Red accent */
+    --background-accent: #FF0000;
+
+    /* Red interaction highlights */
+    --background-modifier-hover: rgba(255, 0, 0, 0.08);
+    --background-modifier-active: rgba(255, 0, 0, 0.14);
+    --background-modifier-selected: rgba(255, 0, 0, 0.22);
+    --background-modifier-accent: #7F7F7F;
+
+    /* Inverted surface hierarchy */
+    --background-base-lowest: #3F3F3F;
+    --background-base-lower: #303030;
+    --background-base-low: #000000;
+
+    --background-surface-high: #202020;
+    --background-surface-higher: #303030;
+    --background-surface-highest: #3F3F3F;
+
+    /* ========================================
+       TEXT AND INTERACTION
+       ======================================== */
+
+    --header-primary: #FFFFFF;
+    --header-secondary: #B0B0B0;
+
+    /* Red hyperlinks instead of Windows blue */
+    --text-link: #FF0000;
+
+    --channels-default: #B0B0B0;
+    --channel-icon: #B0B0B0;
+
+    --interactive-normal: #D0D0D0;
+    --interactive-hover: #FFFFFF;
+    --interactive-active: #FF0000;
+    --interactive-muted: #707070;
+
+    /* ========================================
+       NEGATIVE WINDOWS BUTTONS
+       ======================================== */
+
+    /* Classic gray button face on dark surfaces */
+    --button-filled-brand-background: #3F3F3F;
+    --button-filled-brand-background-hover: #555555;
+    --button-filled-brand-background-active: #252525;
+    --button-filled-brand-text: #FFFFFF;
+
+    /* Red primary controls */
+    --control-primary-background-default: #FF0000;
+    --control-primary-background-hover: #FF4040;
+    --control-primary-background-active: #C00000;
+    --control-primary-text-default: #FFFFFF;
+
+    /* ========================================
+       INPUTS AND CHAT
+       ======================================== */
+
+    --channeltextarea-background: #202020;
+    --input-background: #202020;
+    --input-background-default: #202020;
+    --input-border-default: #7F7F7F;
+
+    /* ========================================
+       MODALS AND CARDS
+       ======================================== */
+
+    --modal-background: #3F3F3F;
+    --modal-footer-background: #303030;
+
+    --card-background-default: #303030;
+    --card-primary-bg: #303030;
+    --card-secondary-bg: #202020;
+
+    /* ========================================
+       INVERTED WINDOWS 95 BORDER PALETTE
+       ======================================== */
+
+    --border-subtle: #7F7F7F;
+    --border-normal: #808080;
+    --border-strong: #BFBFBF;
+
+    /* ========================================
+       SCROLLBARS
+       ======================================== */
+
+    --scrollbar-thin-thumb: #808080;
+    --scrollbar-thin-track: #202020;
+
+    --scrollbar-auto-thumb: #808080;
+    --scrollbar-auto-track: #000000;
+
+    /* ========================================
+       RED BRAND AND SELECTION COLORS
+       ======================================== */
+
+    --brand-experiment: #FF0000;
+    --brand-experiment-560: #FF4040;
+    --brand-experiment-600: #C00000;
+
+    --text-brand: #FF0000;
+    --icon-brand: #FF0000;
+    --focus-primary: #FF0000;
+
+    /* ========================================
+       CLASSIC WINDOWS 95 GEOMETRY
+       ======================================== */
+
+    --radius-scale: 0;
+}
