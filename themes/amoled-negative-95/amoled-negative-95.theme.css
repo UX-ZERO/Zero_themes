@@ -1,0 +1,146 @@
+/**
+ * @name Amoled Negative 95
+ * @description AMOLED black Windows 95 inspired theme with inverted gray controls and blood-red accents.
+ * @author toxin.zero
+ * @tags retro, minimal
+ * @version 1.1.0
+ * @mode dark
+ */
+
+:root {
+    /* ========================================
+       AMOLED NEGATIVE 95 PALETTE
+       ======================================== */
+
+    --bg-tertiary: #050505;
+    --bg-secondary: #000000;
+    --bg-primary: #000000;
+    --bg-elevated: #101010;
+
+    /* Bright negative red */
+    --accent-color: #FF1717;
+
+    /* Inverted Windows system text */
+    --text-normal: #FFFFFF;
+    --text-muted: #858585;
+
+    /* Dark classic control borders */
+    --ui-border-color: #303030;
+
+    /* ========================================
+       AMOLED BACKGROUND SURFACES
+       ======================================== */
+
+    --background-primary: #000000;
+    --background-secondary: #000000;
+    --background-secondary-alt: #050505;
+    --background-tertiary: #050505;
+    --background-floating: #101010;
+
+    --background-accent: #FF1717;
+
+    /* Red interaction highlights */
+    --background-modifier-hover: rgba(255, 23, 23, 0.06);
+    --background-modifier-active: rgba(255, 23, 23, 0.12);
+    --background-modifier-selected: rgba(255, 23, 23, 0.18);
+    --background-modifier-accent: #303030;
+
+    /* Near-black surface hierarchy */
+    --background-base-lowest: #050505;
+    --background-base-lower: #000000;
+    --background-base-low: #000000;
+
+    --background-surface-high: #101010;
+    --background-surface-higher: #151515;
+    --background-surface-highest: #1A1A1A;
+
+    /* ========================================
+       TEXT AND INTERACTION
+       ======================================== */
+
+    --header-primary: #FFFFFF;
+    --header-secondary: #B0B0B0;
+
+    /* Red links instead of Windows blue */
+    --text-link: #FF2929;
+
+    --channels-default: #858585;
+    --channel-icon: #858585;
+
+    --interactive-normal: #BDBDBD;
+    --interactive-hover: #FFFFFF;
+    --interactive-active: #FF1717;
+    --interactive-muted: #505050;
+
+    /* ========================================
+       AMOLED WINDOWS BUTTONS
+       ======================================== */
+
+    /* Dark gray classic button face */
+    --button-filled-brand-background: #181818;
+    --button-filled-brand-background-hover: #292929;
+    --button-filled-brand-background-active: #0A0A0A;
+    --button-filled-brand-text: #FFFFFF;
+
+    /* Dark red primary controls */
+    --control-primary-background-default: #A00000;
+    --control-primary-background-hover: #D00000;
+    --control-primary-background-active: #700000;
+    --control-primary-text-default: #FFFFFF;
+
+    /* ========================================
+       INPUTS AND CHAT
+       ======================================== */
+
+    --channeltextarea-background: #000000;
+    --input-background: #000000;
+    --input-background-default: #000000;
+    --input-border-default: #303030;
+
+    /* ========================================
+       MODALS AND CARDS
+       ======================================== */
+
+    --modal-background: #000000;
+    --modal-footer-background: #050505;
+
+    --card-background-default: #000000;
+    --card-primary-bg: #000000;
+    --card-secondary-bg: #050505;
+
+    /* ========================================
+       INVERTED WINDOWS 95 BORDER PALETTE
+       ======================================== */
+
+    --border-subtle: #252525;
+    --border-normal: #404040;
+    --border-strong: #707070;
+
+    /* ========================================
+       SCROLLBARS
+       ======================================== */
+
+    --scrollbar-thin-thumb: #404040;
+    --scrollbar-thin-track: #000000;
+
+    --scrollbar-auto-thumb: #404040;
+    --scrollbar-auto-track: #000000;
+
+    /* ========================================
+       NEGATIVE RED BRAND COLORS
+       ======================================== */
+
+    --brand-experiment: #FF1717;
+    --brand-experiment-560: #D00000;
+    --brand-experiment-600: #A00000;
+
+    --text-brand: #FF1717;
+    --icon-brand: #FF1717;
+    --focus-primary: #FF1717;
+
+    /* ========================================
+       CLASSIC WINDOWS 95 GEOMETRY
+       ======================================== */
+
+    --radius-scale: 0;
+}
