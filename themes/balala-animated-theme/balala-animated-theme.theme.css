@@ -1,0 +1,150 @@
+/**
+ * @name Balala Animated Theme
+ * @description Animated Balatro-inspired transparent psychedelic background.
+ * @author Toxin.Zero
+ * @tags games, abstract, see-through
+ * @version 1.0.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    /* Translucent interface */
+    --bg-tertiary: rgb(15 5 8 / 42%);
+    --bg-secondary: rgb(15 5 8 / 30%);
+    --bg-primary: rgb(12 4 7 / 18%);
+
+    /* Solid elevated surfaces */
+    --bg-elevated: rgb(24 7 10 / 95%);
+    --modal-background: rgb(18 5 8 / 98%);
+
+    /* Balatro accent colors */
+    --accent-color: #ff3030;
+    --text-normal: #fff3f3;
+    --text-muted: #c5aeb2;
+    --ui-border-color: rgb(255 60 60 / 22%);
+}
+
+@shader background {
+
+    @fragment
+    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+
+        let res = sunbird.resolution;
+
+        let time = sunbird.time;
+
+        let contrast = 1.2;
+        let spin_amount = 0.5;
+        let pixel_fac = 1000.0;
+        let spin_ease = 0.5;
+        let zoom = 30.0;
+
+        let offset = vec2f(-0.12, 0.0);
+
+        // Original Balatro color palette.
+        let colour_1 = vec4f(1.0, 0.0980392, 0.0980392, 1.0);
+        let colour_2 = vec4f(1.0, 1.0, 1.0, 1.0);
+        let colour_3 = vec4f(0.0, 0.0, 0.0, 1.0);
+
+        let pixel_size = length(res) / pixel_fac;
+
+        let screen_coords = pos.xy;
+
+        var uv = (
+            floor(screen_coords / pixel_size) * pixel_size
+            - 0.5 * res
+        ) / length(res) - offset;
+
+        let uv_len = length(uv);
+
+
+        let spin_speed = (time * spin_ease * 0.2) + 302.2;
+
+        var angle = atan2(uv.y, uv.x);
+
+        angle += spin_speed
+            - spin_ease * 20.0
+            * (spin_amount * uv_len + (1.0 - spin_amount));
+
+        let mid = (res / length(res)) / 2.0;
+
+        uv = vec2f(
+            uv_len * cos(angle) + mid.x,
+            uv_len * sin(angle) + mid.y
+        ) - mid;
+
+        uv = uv * zoom;
+
+        let speed = time * 2.0;
+
+        let uv_sum = uv.x + uv.y;
+        var uv2 = vec2f(uv_sum, uv_sum);
+
+        for (var i = 0; i < 5; i++) {
+
+            let wave = sin(max(uv.x, uv.y));
+
+            uv2 = uv2 + vec2f(wave, wave) + uv;
+
+            uv = uv + 0.5 * vec2f(
+                cos(
+                    5.1123314
+                    + 0.353 * uv2.y
+                    + speed * 0.131121
+                ),
+                sin(
+                    uv2.x
+                    - 0.113 * speed
+                )
+            );
+
+            let drift = cos(uv.x + uv.y)
+                - sin(uv.x * 0.711 - uv.y);
+
+            uv = uv - vec2f(drift, drift);
+        }
+
+        let cmod = (
+            0.25 * contrast
+            + 0.5 * spin_amount
+            + 1.2
+        );
+
+        let paint = min(
+            2.0,
+            max(
+                0.0,
+                length(uv) * 0.035 * cmod
+            )
+        );
+
+        let c1p = max(
+            0.0,
+            1.0 - cmod * abs(1.0 - paint)
+        );
+
+        let c2p = max(
+            0.0,
+            1.0 - cmod * abs(paint)
+        );
+
+        let c3p = 1.0 - min(
+            1.0,
+            c1p + c2p
+        );
+
+        let base_color = colour_1 * c1p
+            + colour_2 * c2p
+            + vec4f(
+                c3p * colour_3.rgb,
+                c3p * colour_1.a
+            );
+
+        let ret = (0.3 / contrast) * colour_1
+            + (1.0 - 0.3 / contrast) * base_color;
+
+        return ret;
+    }
+}
