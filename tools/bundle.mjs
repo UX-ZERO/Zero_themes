@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { bakeParams } from './theme-check.mjs';
+import { bakeParams, withoutTags } from './theme-check.mjs';
 import { inspectTheme, listThemes, readFeatured, root } from './themes.mjs';
 
 const ASSETS = 'https://assets.ultracord.dev/';
@@ -26,13 +26,18 @@ await rm(dist, { recursive: true, force: true });
 
 /**
  * When a file was first and last committed, for the site's Added and Updated dates. Needs the
- * whole history, which the deploy workflow checks out. Left out when git cannot tell.
+ * whole history, which the deploy workflow checks out. Left out when git cannot tell. A commit
+ * that only changed the `@tags` line does not count: the file people download stayed the same.
  */
 function commitDates(file) {
   try {
-    const dates = execFileSync('git', ['log', '--follow', '--format=%cI', '--', file], { cwd: root, encoding: 'utf8' })
-      .split('\n')
-      .filter(Boolean);
+    const log = execFileSync('git', ['log', '--follow', '--format=%x00%cI', '-p', '--unified=0', '--', file],
+      { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    const dates = log.split('\0').filter(Boolean).flatMap((commit) => {
+      const [date, ...lines] = commit.split('\n');
+      const changed = lines.filter((line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---) /.test(line));
+      return changed.length && changed.every((line) => /@tags\b/.test(line)) ? [] : [date.trim()];
+    });
     return dates.length ? { added: dates.at(-1), updated: dates[0] } : {};
   } catch {
     return {};
@@ -108,7 +113,8 @@ for (const name of names) {
     console.error(`theme ${name}: run "npm run check" first\n  ${theme.errors.join('\n  ')}`);
     process.exit(1);
   }
-  const { css: withPictures, images } = await pictures(name, theme);
+  // The tags go in the catalog, not in the file people download.
+  const { css: withPictures, images } = await pictures(name, { ...theme, css: withoutTags(theme.css) });
   const needsUpdate = Boolean(theme.shader) && !SETTINGS_RELEASED &&
     (images.some((image) => image.name) || theme.shader.reads.some((signal) => NEWER_SIGNALS.includes(signal)));
   // Without settings in released Shader Background, a theme that runs there gets its defaults.
@@ -129,6 +135,8 @@ for (const name of names) {
     url: `${ASSETS}themes/${theme.file}`,
     ...(soon ? { comingSoon: true } : { download: `${RELEASE}${name}-${version}.theme.css` }),
     ...(needsUpdate ? { needsUpdate: true } : {}),
+    // The theme's own tags (theme-check.mjs's TAGS), then the ones its shader gives it (AUTO_TAGS).
+    tags: [...theme.tags, ...theme.autoTags],
     // Its place in the site's Featured order, 1 first, when featured.json pins it.
     ...(featured.names.includes(name) ? { featured: featured.names.indexOf(name) + 1 } : {}),
     // The broad colors and the other tokens it sets, in its dark look (its light one with

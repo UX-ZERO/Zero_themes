@@ -2,6 +2,7 @@
  * @name Equalizer
  * @description A row of glowing bars behind Discord that moves with what you hear: lows on the left, mids in the middle, highs on the right.
  * @author Ultracord
+ * @tags abstract
  * @version 1.0.0
  * @mode dark
  * @param bars number 48 8..128 Bars

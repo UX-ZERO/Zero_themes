@@ -2,6 +2,7 @@
  * @name Phosphor
  * @description A see-through terminal: green phosphor over your desktop, with scanlines, a rolling refresh and a cursor glow.
  * @author Ultracord
+ * @tags retro, see-through
  * @version 1.0.0
  * @mode dark
  * @param speed number 1 0.25..3 Speed

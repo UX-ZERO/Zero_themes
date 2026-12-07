@@ -2,6 +2,7 @@
  * @name Glass
  * @description See-through Discord: your desktop shows behind smoked glass that catches the light under your mouse.
  * @author Ultracord
+ * @tags see-through
  * @version 1.0.0
  * @mode dark
  * @param opacity number 1 0..1.6 Opacity

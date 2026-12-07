@@ -2,6 +2,7 @@
  * @name Inkwell
  * @description Glowing ink in dark water that carries over from frame to frame: stir it with the mouse, and each Discord event pours in its own color.
  * @author Ultracord
+ * @tags abstract
  * @version 1.0.0
  * @mode dark
  * @param ink select shifting|teal|violet|rose Ink color

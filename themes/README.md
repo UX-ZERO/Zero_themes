@@ -158,6 +158,32 @@ Shader Background update, and the site says so on the theme's page.
 Most phones cannot run a shader in the browser. Put a still of yours next to the theme as
 `<name>.webp`, 960 by 600 pixels and under 300 KB, and the site shows it there instead.
 
+## Tags
+
+Tags let people filter the catalog on the site. Give up to 4 in the header, separated by commas:
+
+```css
+ * @tags games, nature
+```
+
+| Tag | For |
+|---|---|
+| `games` | video games |
+| `anime` | anime and manga |
+| `nature` | landscapes, water, sky |
+| `space` | stars and nebulas |
+| `abstract` | shapes, light and ink rather than a scene |
+| `retro` | neon, terminals, old screens |
+| `minimal` | plain and quiet |
+| `pastel` | soft, light colors |
+| `see-through` | your desktop shows behind Discord |
+| `editor` | palettes from code editors, like Dracula |
+
+The store adds three more itself, from the shader: `animated` for any shader, `interactive` when
+it reacts to Discord (messages, mentions, typing, calls) and `audio` when it moves with the sound,
+so leave those out. The tags stay out of the file people download, so changing them needs no new
+`@version`.
+
 ## Ports of other palettes
 
 A theme made from someone else's palette, like Dracula or Nord, credits it in the header: `@source`
@@ -169,7 +195,7 @@ the theme's card. Only port a palette whose license allows it, such as MIT.
  * @license MIT, Copyright (c) 2016 Dracula Theme
 ```
 
-Raise `@version` whenever the file changes: the site's Download buttons serve each version from
+Raise `@version` whenever the file changes (its `@tags` aside): the site's Download buttons serve each version from
 a GitHub release, which keeps one file per version and counts its downloads.
 
 `npm run check` refuses a theme with other rules than these blocks, or whose text is hard to read

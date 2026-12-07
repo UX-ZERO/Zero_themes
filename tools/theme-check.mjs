@@ -509,6 +509,72 @@ function checkShaders(shaders, fields, errors, warnings, css) {
   };
 }
 
+/*
+ * Tags sort the site's catalog. A theme gives its own in the header, `@tags games, nature`, from
+ * TAGS. The store adds AUTO_TAGS itself, from what the shader does.
+ */
+export const TAGS = {
+  games: 'Video games',
+  anime: 'Anime',
+  nature: 'Nature',
+  space: 'Space',
+  abstract: 'Abstract',
+  retro: 'Retro',
+  minimal: 'Minimal',
+  pastel: 'Pastel',
+  'see-through': 'See-through',
+  editor: 'Code editor',
+};
+export const AUTO_TAGS = {
+  animated: 'Animated',
+  interactive: 'Interactive',
+  audio: 'Audio visualizer',
+};
+export const MAX_TAGS = 4;
+/** What happens in Discord: a shader that reads one of these reacts to it. */
+const EVENTS = ['message', 'mention', 'dm', 'sent', 'typing', 'typed', 'began_typing', 'voice_changed', 'in_voice', 'messages'];
+
+/** The tags of one `@tags` line, split on commas and spaces. */
+export function parseTags(value) {
+  return value.toLowerCase().split(/[\s,]+/).filter(Boolean);
+}
+
+/** The tags the store adds from what the theme's shader (see checkShaders) does. */
+export function autoTags(shader) {
+  if (!shader) return [];
+  return [
+    'animated',
+    ...(shader.reads.some((signal) => EVENTS.includes(signal)) ? ['interactive'] : []),
+    ...(shader.reads.includes('audio') ? ['audio'] : []),
+  ];
+}
+
+/**
+ * The theme without the `@tags` lines of its header, which only the store reads: the file people
+ * download stays the same when its tags change, so they need no new version.
+ */
+export function withoutTags(css) {
+  const header = /\/\*[\s\S]*?\*\//.exec(css);
+  if (!header) return css;
+  const kept = header[0].replace(/^[ \t]*\*?[ \t]*@tags\b.*(?:\r?\n|$)/gm, '');
+  return css.slice(0, header.index) + kept + css.slice(header.index + header[0].length);
+}
+
+/** The theme's own tags, from its `@tags` line. */
+function checkTags(css, errors) {
+  const lines = headerTags(css, 'tags');
+  if (lines.length > 1) errors.push('give @tags once, with the tags separated by commas');
+  const tags = [];
+  for (const tag of parseTags(lines.join(','))) {
+    if (tag in AUTO_TAGS) errors.push(`@tags: the store adds "${tag}" itself, from the shader, so leave it out`);
+    else if (!(tag in TAGS)) errors.push(`@tags: "${tag}" is not one of the store's tags (${Object.keys(TAGS).join(', ')})`);
+    else if (tags.includes(tag)) errors.push(`@tags: "${tag}" is given twice`);
+    else tags.push(tag);
+  }
+  if (tags.length > MAX_TAGS) errors.push(`@tags: keep up to ${MAX_TAGS} tags, the ones that fit best (got ${tags.length})`);
+  return tags;
+}
+
 /** The `@key value` lines of the first block comment. */
 function parseHeader(css) {
   const comment = /\/\*([\s\S]*?)\*\//.exec(css)?.[1] ?? '';
@@ -711,6 +777,7 @@ export function checkTheme(name, css) {
 
   const { rest, shaders } = extractShaders(css);
   const shader = checkShaders(shaders, fields, errors, warnings, css);
+  const tags = checkTags(css, errors);
 
   // Blocks of custom properties and comments, nothing else: no imports, URLs or component rules,
   // which Sunbird would ignore anyway.
@@ -773,6 +840,9 @@ export function checkTheme(name, css) {
     radiusScale: main.radiusScale,
     ...(light ? { lightColors: light.colors, lightTokens: light.tokens } : {}),
     shader,
+    // The theme's own tags, then the ones the store adds.
+    tags,
+    autoTags: autoTags(shader),
     errors: [...new Set(errors)],
     warnings,
   };
