@@ -4,6 +4,11 @@
  * @author Ultracord
  * @version 1.0.0
  * @mode dark
+ * @param speed number 1 0.25..3 Speed
+ * @param phosphor select green|amber|white|blue Phosphor
+ * @param opacity number 0.62 0.2..0.95 Glass opacity
+ * @param scanlines switch on Scanlines
+ * @param glow switch on Cursor glow
  */
 
 /* Like a transparent terminal running vim: the desktop shows through a dark
@@ -26,26 +31,41 @@
       return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 43758.5453);
    }
 
+   // Turns one of the green phosphor's colors into the picked phosphor's:
+   // 0 green, 1 amber, 2 white, 3 blue.
+   fn tint(green: vec3f, phosphor: u32) -> vec3f {
+      if (phosphor == 1u) {
+         return green.yzx;
+      } else if (phosphor == 2u) {
+         return green.y * vec3f(0.9, 0.95, 1.0);
+      } else if (phosphor == 3u) {
+         return green.xzy;
+      }
+      return green;
+   }
+
    @fragment
    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       let res = sunbird.resolution;
       let uv = pos.xy / res;
-      let t = sunbird.time;
+      let t = sunbird.time * sunbird.param.speed;
       let s = sunbird.scale;
+      let kind = sunbird.param.phosphor;
 
-      // Black glass with a green cast.
-      var color = vec3f(0.0, 0.03, 0.012);
-      var alpha = 0.62;
+      // Black glass with a cast of the phosphor's color.
+      let glass = tint(vec3f(0.0, 0.03, 0.012), kind);
+      var color = glass;
+      var alpha = sunbird.param.opacity;
 
-      // Scanlines, one every 3 pixels.
-      let scan = 0.5 + 0.5 * sin(pos.y * 3.14159 / (1.5 * s));
-      color += vec3f(0.0, 0.03, 0.012) * scan;
+      // Scanlines, one every 3 pixels (flat when turned off).
+      let scan = mix(0.5, 0.5 + 0.5 * sin(pos.y * 3.14159 / (1.5 * s)), sunbird.param.scanlines);
+      color += glass * scan;
       alpha += 0.07 * scan;
 
       // The refresh band rolling down the tube.
       let roll = fract(uv.y - t * 0.07);
       let band = exp(-roll * 18.0) * smoothstep(0.0, 0.01, roll);
-      color += vec3f(0.05, 0.3, 0.14) * band * 0.35;
+      color += tint(vec3f(0.05, 0.3, 0.14), kind) * band * 0.35;
       alpha += band * 0.06;
 
       // Darker, denser corners, as on a curved screen.
@@ -56,12 +76,12 @@
 
       // The cursor's glow, brighter while a button is held.
       let d = distance(pos.xy, sunbird.mouse) / (240.0 * s);
-      let glow = exp(-d * d * 3.0) * (0.12 + 0.1 * sunbird.mouse_down);
-      color += vec3f(0.15, 1.0, 0.55) * glow;
+      let glow = exp(-d * d * 3.0) * (0.12 + 0.1 * sunbird.mouse_down) * sunbird.param.glow;
+      color += tint(vec3f(0.15, 1.0, 0.55), kind) * glow;
       alpha += glow * 0.4;
 
       // Phosphor noise.
-      color += vec3f(0.0, 0.025, 0.01) * hash(floor(pos.xy / s) + fract(t * 7.0) * 91.0);
+      color += tint(vec3f(0.0, 0.025, 0.01), kind) * hash(floor(pos.xy / s) + fract(t * 7.0) * 91.0);
       alpha *= 0.9 + 0.1 * sunbird.focused;
       return vec4f(color, clamp(alpha, 0.0, 1.0));
    }

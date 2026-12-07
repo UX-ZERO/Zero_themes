@@ -4,6 +4,11 @@
  * @author Ultracord
  * @version 1.0.0
  * @mode dark
+ * @param speed number 1 0.25..3 Speed
+ * @param light color #59bfd9 Surface light
+ * @param plankton color #4de6bf Plankton color
+ * @param density number 1 0..4 Plankton amount
+ * @param react switch on React to Discord
  */
 
 /* Every event has its own look, so it is easy to tell which one fired:
@@ -49,7 +54,8 @@
 
    // One layer of plankton: a dot in some cells of a grid that drifts up.
    // `chatter` (someone typing) makes the dots bigger, brighter and twinkle.
-   fn plankton(at: vec2f, cell: f32, drift: f32, t: f32, chatter: f32) -> f32 {
+   // `amount` scales how many cells get a dot (1 is one in five).
+   fn plankton(at: vec2f, cell: f32, drift: f32, t: f32, chatter: f32, amount: f32) -> f32 {
       let q = at / cell + vec2f(0.0, t * drift);
       let id = floor(q);
       let r = hash(id);
@@ -60,23 +66,25 @@
       let calm = 0.5 + 0.5 * sin(t * 1.3 + r * 6.28);
       let lively = 0.5 + 0.5 * sin(t * 9.0 + r * 40.0);
       let glow = mix(0.2 * calm, 0.5 + 1.3 * lively, chatter);
-      return step(0.8, r) * smoothstep(size, 0.0, d) * glow;
+      return step(1.0 - 0.2 * amount, r) * smoothstep(size, 0.0, d) * glow;
    }
 
    @fragment
    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       let res = sunbird.resolution;
-      let t = sunbird.time;
+      let t = sunbird.time * sunbird.param.speed;
       let aspect = res.x / res.y;
       let uv = pos.xy / res;
       let p = (pos.xy - 0.5 * res) / res.y;
 
       // How fresh each event is: 1 when it just happened, fading to 0.
-      let called = exp(-sunbird.mention * 0.6);
-      let chatter = 1.0 - smoothstep(6.0, 10.0, sunbird.typing);
+      // Always 0 when React to Discord is off.
+      let react = sunbird.param.react;
+      let called = exp(-sunbird.mention * 0.6) * react;
+      let chatter = (1.0 - smoothstep(6.0, 10.0, sunbird.typing)) * react;
       // Eases between the two waters while the band sweeps down after joining or leaving.
       let swept = clamp(sunbird.voice_changed * 0.9, 0.0, 1.0);
-      let voice = mix(1.0 - sunbird.in_voice, sunbird.in_voice, swept);
+      let voice = mix(1.0 - sunbird.in_voice, sunbird.in_voice, swept) * react;
 
       // The water: lit from the surface, dark at the bottom, emerald in a call.
       let deep = smoothstep(0.0, 1.0, uv.y);
@@ -90,7 +98,7 @@
       let angle = atan2(p.x - source.x, p.y - source.y);
       let rays = noise1(angle * 18.0 + t * 0.2) * noise1(angle * 31.0 - t * 0.13);
       let breath = 1.0 + voice * 0.6 * sin(t * 1.2);
-      let shine = mix(mix(vec3f(0.35, 0.75, 0.85), vec3f(0.4, 0.95, 0.6), voice),
+      let shine = mix(mix(sunbird.param.light, vec3f(0.4, 0.95, 0.6), voice),
          vec3f(1.0, 0.75, 0.3), called);
       color += shine * rays * rays * pow(1.0 - uv.y, 2.5) * 0.45 * breath * (1.0 + called * 1.5);
       let swell = sin(p.x * 14.0 + t * 0.8 + sin(p.x * 5.0 - t * 0.5) * 2.0) * 0.5 + 0.5;
@@ -98,14 +106,17 @@
 
       // Plankton, in two depths.
       let px = pos.xy / sunbird.scale;
-      let near = plankton(px, 38.0, 0.08, t, chatter);
-      let far = plankton(px + vec2f(500.0, 300.0), 23.0, 0.05, t, chatter) * 0.5;
-      let glowing = mix(vec3f(0.3, 0.9, 0.75), vec3f(0.6, 1.0, 0.9), chatter);
+      let amount = sunbird.param.density;
+      let near = plankton(px, 38.0, 0.08, t, chatter, amount);
+      let far = plankton(px + vec2f(500.0, 300.0), 23.0, 0.05, t, chatter, amount) * 0.5;
+      // Paler while someone types.
+      let calm = sunbird.param.plankton;
+      let glowing = mix(calm, min(calm + vec3f(0.3, 0.1, 0.15), vec3f(1.0)), chatter);
       color += glowing * (near + far) * (0.25 + 0.75 * (1.0 - deep * 0.5));
 
       // A mention: a gold shockwave from the middle and a warm wash.
       let gold = vec3f(1.0, 0.72, 0.28);
-      let shock = exp(-abs(length(p) - sunbird.mention * 0.7) * 25.0) * exp(-sunbird.mention * 0.9);
+      let shock = exp(-abs(length(p) - sunbird.mention * 0.7) * 25.0) * exp(-sunbird.mention * 0.9) * react;
       color += gold * (shock * 1.2 + called * 0.06);
 
       // A DM: three sonar rings from the left edge, where the DM list is.
@@ -117,7 +128,7 @@
          sonar += exp(-abs(length(p - left) - radius) * 60.0) * exp(-ago * 0.7) * step(0.0, ago);
       }
       sonar += exp(-(p.x - left.x) * 6.0) * exp(-sunbird.dm * 0.8) * 0.4;
-      color += vec3f(1.0, 0.35, 0.75) * sonar;
+      color += vec3f(1.0, 0.35, 0.75) * sonar * react;
 
       // Sent: a cloud of bubbles rises from under the message box, after a
       // soft wave that runs up the window.
@@ -136,7 +147,7 @@
          bubbles += shell * exp(-ago * 0.3) * step(0.0, ago);
       }
       let surge = exp(-abs(uv.y - 1.0 + sent * 0.45) * 30.0) * exp(-sent * 0.8) * 0.25;
-      color += vec3f(0.75, 0.95, 1.0) * (bubbles + surge);
+      color += vec3f(0.75, 0.95, 1.0) * (bubbles + surge) * react;
 
       // The seabed, with a faint rim of light.
       let ridge = 0.9 - 0.06 * (noise1(uv.x * aspect * 4.0) * 0.6 + noise1(uv.x * aspect * 11.0) * 0.4);
@@ -148,7 +159,7 @@
       let changed = sunbird.voice_changed;
       let band = exp(-abs(uv.y - changed * 0.9 + 0.05) * 18.0) * (1.0 - smoothstep(0.9, 1.4, changed));
       let hello = select(vec3f(1.0, 0.45, 0.35), vec3f(0.4, 1.0, 0.6), sunbird.in_voice > 0.5);
-      color += hello * band * 0.7;
+      color += hello * band * 0.7 * react;
 
       color *= 1.0 - 0.3 * dot(p * vec2f(0.6, 1.0), p * vec2f(0.6, 1.0));
       color *= 0.75 + 0.25 * sunbird.focused;

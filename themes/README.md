@@ -110,8 +110,8 @@ Sunbird shades it as a light theme (hovers get darker, not lighter).
 ### Shaders
 
 A theme can draw an animated background with a shader: an `@shader background` block of WGSL,
-drawn behind Discord's whole window. Released Sunbird does not draw them yet, so the store lists
-these themes as coming soon, with a live preview on the site and no download.
+drawn behind Discord's whole window by the Shader Background plugin, from Sunbird's plugin
+catalog. The site runs it live in each theme's preview.
 
 ```css
 :root {
@@ -135,6 +135,25 @@ how loud Discord's sound is. See-through backgrounds let it show. A second `@fra
 draws into a buffer that the next frame reads back with `sunbird_buffer`. In the header,
 `@backdrop blur` shows the blurred desktop where the shader is transparent, and `@resolution 50%`
 draws it at half the window's size. The themes in this folder that have one are examples.
+
+Settings go in the header, up to 16, and the shader reads them as `sunbird.param.<name>`:
+
+```css
+ * @param speed number 1 0..3 Speed
+ * @param glow color #ff7a3c Glow
+ * @param trails switch on Trails
+ * @param mood select calm|wild Mood
+```
+
+A number and a switch are an `f32` (a switch is 1 or 0), a color a `vec3f` and a select the `u32`
+index of the picked option. The site shows them under the preview. Until Shader Background has
+settings, the file people download has the defaults written in.
+
+`@image file.jpg` gives the shader a picture next to the theme, read with `sunbird_image(uv)` and
+`sunbird_cover(pos.xy)`. More pictures get a name, like `@image mask mask.png`, read with
+`sunbird_image_mask` and `sunbird_cover_mask`. Each one stays under 1 MB and all of them under
+2 MB. Named pictures, `sunbird.typed` and `sunbird.began_typing` (your own typing) need the next
+Shader Background update, and the site says so on the theme's page.
 
 Most phones cannot run a shader in the browser. Put a still of yours next to the theme as
 `<name>.webp`, 960 by 600 pixels and under 300 KB, and the site shows it there instead.

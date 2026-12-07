@@ -4,6 +4,12 @@
  * @author Ultracord
  * @version 1.0.0
  * @mode dark
+ * @param ink select shifting|teal|violet|rose Ink color
+ * @param glow number 1 0.25..3 Glow
+ * @param swirl number 1 0..3 Swirl
+ * @param fade number 1 0.25..4 Fade speed
+ * @param stir switch on Stir with the mouse
+ * @param events switch on React to Discord
  */
 
 /* The shader keeps its own picture from one frame to the next: `state`
@@ -75,9 +81,11 @@
       return length(p - a - ab * h);
    }
 
-   // The mouse's ink slowly turns from teal to violet to rose and back.
+   // The mouse's ink slowly turns from teal to violet to rose and back,
+   // unless the "Ink color" setting keeps it on one of them.
    fn ink_color(x: f32) -> vec3f {
-      let k = fract(x) * 3.0;
+      let picked = sunbird.param.ink;
+      let k = select(fract(x) * 3.0, f32(picked) - 1.0, picked > 0u);
       let teal = vec3f(0.1, 0.85, 0.8);
       let violet = vec3f(0.5, 0.3, 1.0);
       let rose = vec3f(1.0, 0.3, 0.55);
@@ -110,37 +118,39 @@
       let last = select(mouse, memo.xy, started);
       let moved = mouse - last;
       // Leaving the window and coming back is a jump, not a stir.
-      let stirring = length(moved) > 1.5 && length(moved) < 300.0 * s && dt > 0.0;
+      let stirring = sunbird.param.stir > 0.5 && length(moved) > 1.5 && length(moved) < 300.0 * s
+         && dt > 0.0;
       let stir = select(vec2f(0.0), moved / max(dt, 0.004), stirring);
 
       // The water's own slow swirl, plus the mouse dragging it along.
-      var v = flow(pos.xy / (320.0 * s), t * 0.4) * 45.0 * s;
+      var v = flow(pos.xy / (320.0 * s), t * 0.4) * 45.0 * s * sunbird.param.swirl;
       v += stir * 0.85 * blob(pos.xy, mouse, 70.0 * s);
 
       // Events push the water too.
+      let events = sunbird.param.events;
       let center = 0.5 * res;
       let away = pos.xy - center;
       v += normalize(away + vec2f(0.001)) * 1400.0 * s * exp(-sunbird.mention * 3.0)
-         * exp(-length(away) / (450.0 * s));
-      v += vec2f(900.0 * s, 0.0) * exp(-sunbird.dm * 2.5) * exp(-pos.x / (260.0 * s));
+         * exp(-length(away) / (450.0 * s)) * events;
+      v += vec2f(900.0 * s, 0.0) * exp(-sunbird.dm * 2.5) * exp(-pos.x / (260.0 * s)) * events;
       let box = vec2f(center.x + 0.06 * res.y, res.y - 50.0 * s);
-      v += vec2f(0.0, -1100.0 * s) * exp(-sunbird.sent * 2.5) * blob(pos.xy, box, 160.0 * s);
+      v += vec2f(0.0, -1100.0 * s) * exp(-sunbird.sent * 2.5) * blob(pos.xy, box, 160.0 * s) * events;
 
       // What flowed here since the frame before, fading slowly.
       let back = clamp(pos.xy - v * dt, vec2f(1.5), res - vec2f(0.5));
-      var ink = sunbird_buffer(back).rgb * exp(-dt * 0.22);
+      var ink = sunbird_buffer(back).rgb * exp(-dt * 0.22 * sunbird.param.fade);
 
       // The mouse's trail, more ink while the button is held, and a wisp
       // that wanders on its own so the water is never empty.
       let hue = ink_color(t * 0.05);
       let trail = exp(-pow(segment(pos.xy, last, mouse) / (11.0 * s), 2.0));
       ink += hue * trail * select(0.0, 0.5, stirring);
-      ink += hue * blob(pos.xy, mouse, 26.0 * s) * sunbird.mouse_down * dt * 6.0;
+      ink += hue * blob(pos.xy, mouse, 26.0 * s) * sunbird.mouse_down * sunbird.param.stir * dt * 6.0;
       let wander = center + vec2f(sin(t * 0.13) * 0.35 * res.x, cos(t * 0.09) * 0.3 * res.y);
       ink += ink_color(t * 0.05 + 0.5) * blob(pos.xy, wander, 40.0 * s) * dt * 0.8;
 
       // Each event pours its own color in for a moment.
-      let pour = dt * 10.0;
+      let pour = dt * 10.0 * events;
       let mention = 1.0 - smoothstep(0.0, 0.25, sunbird.mention);
       ink += vec3f(1.0, 0.68, 0.2) * blob(pos.xy, center, 90.0 * s) * mention * pour;
       let dm = 1.0 - smoothstep(0.0, 0.3, sunbird.dm);
@@ -158,7 +168,7 @@
       ink += vec3f(0.3, 0.95, 0.75) * blob(pos.xy, drop, 9.0 * s) * typing * falling * pour;
       let changed = sunbird.voice_changed;
       let veil = exp(-pow((pos.y - changed * 0.6 * res.y) / (20.0 * s), 2.0))
-         * (1.0 - smoothstep(0.6, 1.2, changed));
+         * (1.0 - smoothstep(0.6, 1.2, changed)) * events;
       let hello = select(vec3f(1.0, 0.42, 0.32), vec3f(0.3, 1.0, 0.55), sunbird.in_voice > 0.5);
       ink += hello * veil * dt * 30.0 * (0.5 + 0.5 * noise(vec2f(pos.x / (50.0 * s), t)));
 
@@ -177,7 +187,7 @@
       // The water: deep blue-black, emerald in a call.
       let deep = mix(vec3f(0.015, 0.02, 0.045), vec3f(0.004, 0.006, 0.014), uv.y);
       let call = mix(vec3f(0.01, 0.045, 0.038), vec3f(0.003, 0.012, 0.01), uv.y);
-      var color = mix(deep, call, sunbird.in_voice * 0.8);
+      var color = mix(deep, call, sunbird.in_voice * 0.8 * sunbird.param.events);
 
       // Light catching the edges of the ink, like a film on water.
       let reach = 2.0 * s;
@@ -189,7 +199,7 @@
       let sheen = pow(max(dot(normal, light), 0.0), 12.0) * (1.0 - exp(-here * 3.0));
 
       // The ink glows, softly saturating where it is thick.
-      let glow = vec3f(1.0) - exp(-ink * 1.4);
+      let glow = vec3f(1.0) - exp(-ink * 1.4 * sunbird.param.glow);
       color = color * (1.0 - 0.5 * glow) + glow * 0.9 + vec3f(0.9, 0.95, 1.0) * sheen * 0.35;
 
       let p = (pos.xy - 0.5 * res) / res.y;

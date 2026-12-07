@@ -4,6 +4,12 @@
  * @author Ultracord
  * @version 1.0.0
  * @mode dark
+ * @param speed number 1 0.25..3 Speed
+ * @param grid color #ff33bf Grid color
+ * @param call color #33d9ff Grid color in a call
+ * @param sun_top color #e6bd4d Sun top color
+ * @param sun_bottom color #e62973 Sun bottom color
+ * @param react switch on React to Discord
  */
 
 :root {
@@ -37,16 +43,18 @@
    @fragment
    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       let res = sunbird.resolution;
-      let t = sunbird.time;
+      let t = sunbird.time * sunbird.param.speed;
       // How fresh each Discord event is: 1 when it just happened, fading to 0.
-      let ping = exp(-sunbird.message * 2.5);
-      let called = exp(-min(sunbird.mention, sunbird.dm) * 0.8);
-      let chatter = exp(-sunbird.typing * 0.4);
+      // Always 0 when React to Discord is off.
+      let react = sunbird.param.react;
+      let ping = exp(-sunbird.message * 2.5) * react;
+      let called = exp(-min(sunbird.mention, sunbird.dm) * 0.8) * react;
+      let chatter = exp(-sunbird.typing * 0.4) * react;
       // Eases between the two grid colors for a second after joining or leaving a call.
       let eased = clamp(sunbird.voice_changed, 0.0, 1.0);
-      let voice = mix(1.0 - sunbird.in_voice, sunbird.in_voice, eased);
+      let voice = mix(1.0 - sunbird.in_voice, sunbird.in_voice, eased) * react;
       // How loud Discord's sound is: all of it, its lows, mids and highs.
-      let audio = sunbird.audio;
+      let audio = sunbird.audio * react;
       let x = (pos.x - 0.5 * res.x) / res.y;
       let y = pos.y / res.y;
       let horizon = 0.64;
@@ -66,7 +74,7 @@
       let k = clamp((y - sun_at.y + radius) / (2.0 * radius), 0.0, 1.0);
       let gap = step(fract(y * 26.0 + t * 0.12), smoothstep(0.45, 1.0, k) * 0.7);
       let disc = (1.0 - smoothstep(radius - 0.002, radius + 0.002, sd)) * (1.0 - gap);
-      sky = mix(sky, mix(vec3f(0.9, 0.74, 0.3), vec3f(0.9, 0.16, 0.45), k), disc);
+      sky = mix(sky, mix(sunbird.param.sun_top, sunbird.param.sun_bottom, k), disc);
       let flare = 0.2 + audio.x * 0.5 + called * (0.9 + 0.3 * sin(t * 12.0));
       sky += vec3f(1.0, 0.3, 0.5) * exp(-max(sd - radius, 0.0) * (9.0 - called * 5.0)) * flare;
 
@@ -86,9 +94,9 @@
       let lx = 1.0 - smoothstep(0.0, 1.5 * fwidth(gx), abs(fract(gx + 0.5) - 0.5));
       let lz = 1.0 - smoothstep(0.0, 1.5 * fwidth(gz), abs(fract(gz + 0.5) - 0.5));
       let fade = exp(-z * 0.07);
-      let line = mix(vec3f(1.0, 0.2, 0.75), vec3f(0.2, 0.85, 1.0), voice);
+      let line = mix(sunbird.param.grid, sunbird.param.call, voice);
       // A bright band leaves from under you after you send a message.
-      let sent = exp(-abs(z - 0.6 - sunbird.sent * 7.0) * 2.0) * exp(-sunbird.sent * 0.7);
+      let sent = exp(-abs(z - 0.6 - sunbird.sent * 7.0) * 2.0) * exp(-sunbird.sent * 0.7) * react;
       var ground = vec3f(0.02, 0.0, 0.045);
       ground += line * max(lx, lz) * fade * (0.6 + ping * 0.9 + audio.y * 1.2);
       ground += line * sent * 0.5;

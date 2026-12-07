@@ -4,6 +4,13 @@
  * @author Ultracord
  * @version 1.0.0
  * @mode dark
+ * @param bars number 48 8..128 Bars
+ * @param height number 1 0.25..2.5 Bar height
+ * @param glow number 1 0..3 Glow
+ * @param lows color #ff4059 Lows
+ * @param mids color #4dff99 Mids
+ * @param highs color #598cff Highs
+ * @param line switch on Middle line
  */
 
 /* The shader reads `sunbird.audio`, how loud Discord's sound is, so the
@@ -32,7 +39,7 @@
       let u = pos.xy / res;
       let t = sunbird.time;
       let audio = sunbird.audio;
-      let bars = 48.0;
+      let bars = round(sunbird.param.bars);
       let i = floor(u.x * bars);
       let along = (i + 0.5) / bars;
 
@@ -44,7 +51,7 @@
          along < 0.5,
       );
       let wobble = 0.85 + 0.3 * hash(i + floor(t * 12.0) * 0.37);
-      let height = band * wobble * 0.38;
+      let height = band * wobble * 0.38 * sunbird.param.height;
 
       // Bars grow up and down from the middle line.
       let from_middle = abs(u.y - 0.5);
@@ -52,21 +59,22 @@
       let gap = step(0.18, inside) * step(inside, 0.82);
       let lit = step(from_middle, height) * gap;
 
-      // Red lows, green mids, blue highs.
+      // Red lows, green mids, blue highs (by default).
       let hue = mix(
-         mix(vec3f(1.0, 0.25, 0.35), vec3f(0.3, 1.0, 0.6), smoothstep(0.1, 0.5, along)),
-         vec3f(0.35, 0.55, 1.0),
+         mix(sunbird.param.lows, sunbird.param.mids, smoothstep(0.1, 0.5, along)),
+         sunbird.param.highs,
          smoothstep(0.5, 0.9, along),
       );
       // Brighter at the tips, with a soft glow around each bar.
       let tip = smoothstep(height - 0.03, height, from_middle);
-      let glow = exp(-max(from_middle - height, 0.0) * 40.0) * band * gap * 0.35;
+      let glow = exp(-max(from_middle - height, 0.0) * 40.0) * band * gap * 0.35
+         * sunbird.param.glow;
       var color = vec3f(0.025, 0.025, 0.05);
       color += hue * lit * (0.55 + 0.6 * tip);
       color += hue * glow;
       // A thin line through the middle, and the whole room breathing with
       // the overall volume.
-      color += vec3f(0.5, 0.5, 0.7) * exp(-from_middle * res.y * 0.6) * 0.4;
+      color += vec3f(0.5, 0.5, 0.7) * exp(-from_middle * res.y * 0.6) * 0.4 * sunbird.param.line;
       color += hue * audio.x * 0.06;
       return vec4f(color, 1.0);
    }

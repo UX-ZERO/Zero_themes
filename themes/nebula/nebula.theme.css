@@ -4,6 +4,12 @@
  * @author Ultracord
  * @version 1.0.0
  * @mode dark
+ * @param speed number 1 0.25..4 Speed
+ * @param gas color #5c1a85 Gas color
+ * @param swirl color #125299 Swirl color
+ * @param core color #ff8099 Core glow
+ * @param stars number 1 0..3 Star density
+ * @param parallax switch on Shift with the mouse
  */
 
 :root {
@@ -61,10 +67,10 @@
    @fragment
    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       let res = sunbird.resolution;
-      let t = sunbird.time;
+      let t = sunbird.time * sunbird.param.speed;
       let p = pos.xy / res.y;
       // Nearer layers move more with the mouse.
-      let look = (sunbird.mouse - 0.5 * res) / res.y;
+      let look = (sunbird.mouse - 0.5 * res) / res.y * sunbird.param.parallax;
 
       let drift = vec2f(t * 0.004, t * 0.002);
       let gas = fbm(p * 1.7 + drift - look * 0.04);
@@ -72,15 +78,16 @@
       let dense = smoothstep(0.3, 0.8, gas * 0.65 + swirl * 0.5);
 
       var color = vec3f(0.008, 0.008, 0.03);
-      color = mix(color, vec3f(0.36, 0.1, 0.52), dense);
-      color = mix(color, vec3f(0.07, 0.32, 0.6), smoothstep(0.45, 0.8, swirl) * dense * 0.75);
-      color += vec3f(1.0, 0.5, 0.6) * pow(dense, 3.0) * 0.35;
+      color = mix(color, sunbird.param.gas, dense);
+      color = mix(color, sunbird.param.swirl, smoothstep(0.45, 0.8, swirl) * dense * 0.75);
+      color += sunbird.param.core * pow(dense, 3.0) * 0.35;
       // Dark lanes of dust across the gas.
       color *= 1.0 - 0.55 * smoothstep(0.55, 0.8, fbm(p * 2.3 + vec2f(9.0, 4.0) - look * 0.05));
 
-      let back = stars(p - look * 0.01, 90.0, 0.08, t) * 0.5;
-      let middle = stars(p - look * 0.025 + 0.37, 45.0, 0.05, t) * 0.8;
-      let front = stars(p - look * 0.05 + 0.71, 22.0, 0.035, t);
+      let more = sunbird.param.stars;
+      let back = stars(p - look * 0.01, 90.0, 0.08 * more, t) * 0.5;
+      let middle = stars(p - look * 0.025 + 0.37, 45.0, 0.05 * more, t) * 0.8;
+      let front = stars(p - look * 0.05 + 0.71, 22.0, 0.035 * more, t);
       color += vec3f(0.8, 0.85, 1.0) * (back + middle + front) * (1.0 - dense * 0.6);
 
       color *= 0.8 + 0.2 * sunbird.focused;

@@ -4,10 +4,16 @@
  * @author Ultracord
  * @version 1.0.0
  * @mode dark
+ * @param time_of_day select now|dawn|noon|dusk|night Time of day
+ * @param speed number 1 0..4 Speed
+ * @param clouds number 1 0..2 Clouds
+ * @param lights color #ffb357 Window lights
+ * @param shooting switch on Shooting star on mentions
  */
 
 /* The shader reads `sunbird.date`, the local date and time, so it is dawn,
-   noon or night in the theme when it is in your room. */
+   noon or night in the theme when it is in your room (unless the "Time of
+   day" setting picks one). */
 :root {
    --app-frame-background: rgb(0 0 0 / 0%);
    --bg-tertiary: rgb(10 12 24 / 16%);
@@ -70,23 +76,36 @@
    @fragment
    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       let res = sunbird.resolution;
-      let t = sunbird.time;
+      let t = sunbird.time * sunbird.param.speed;
       let half = 0.5 * res.x / res.y;
       let x = (pos.x - 0.5 * res.x) / res.y;
       let y = pos.y / res.y;
       let aa = 1.5 / res.y;
       let horizon = 0.7;
 
-      // The calendar: today as days since 1970, and the hour.
+      // The calendar: today as days since 1970.
       let year = i32(sunbird.date.x);
       let today = days_from_civil(year, i32(sunbird.date.y) + 1, i32(sunbird.date.z));
-      let hours = sunbird.date.w / 3600.0;
       let day_of_year = f32(today - days_from_civil(year, 1, 1));
 
       // Long days in June and short ones in December, around 13:00, where
       // time zones and summer time put the sun's noon in much of the world.
       let daylight = 12.0 + 3.5 * cos(TAU * (day_of_year - 172.0) / 365.25);
       let sunrise = 13.0 - 0.5 * daylight;
+      // The hour on your clock, or the one the "Time of day" setting picks:
+      // the sun low after sunrise or before sunset, at noon, or the moon at
+      // the top of the night.
+      var hours = sunbird.date.w / 3600.0;
+      let picked = sunbird.param.time_of_day;
+      if (picked == 1u) {
+         hours = sunrise + 0.025 * daylight;
+      } else if (picked == 2u) {
+         hours = 13.0;
+      } else if (picked == 3u) {
+         hours = sunrise + 0.975 * daylight;
+      } else if (picked == 4u) {
+         hours = sunrise + daylight + 0.5 * (24.0 - daylight);
+      }
       let p = (hours - sunrise) / daylight;
       let after_sunset = hours - sunrise - daylight;
       let q = (after_sunset - 24.0 * floor(after_sunset / 24.0)) / (24.0 - daylight);
@@ -159,7 +178,7 @@
       let along = clamp(dot(vec2f(x, y) - tail, trail) / dot(trail, trail), 0.0, 1.0);
       let off = length(vec2f(x, y) - tail - trail * along) * res.y;
       let streak = exp(-off * 0.7) * along * along * (1.0 - flight) * step(since, 1.4);
-      sky += vec3f(1.0, 0.95, 0.85) * streak * mix(0.7, 1.6, night);
+      sky += vec3f(1.0, 0.95, 0.85) * streak * mix(0.7, 1.6, night) * sunbird.param.shooting;
 
       // Clouds drift by, gold at sunset and dark against the stars.
       let density = smoothstep(0.46, 0.75, fbm(vec2f(x * 1.3 + t * 0.006, y * 4.5)))
@@ -167,7 +186,7 @@
       var cloud = mix(mix(vec3f(0.5, 0.3, 0.42), vec3f(0.74, 0.78, 0.86), day),
          vec3f(0.05, 0.06, 0.11), night);
       cloud += vec3f(0.6, 0.26, 0.1) * dusk * toward_sun;
-      sky = mix(sky, cloud, density * 0.8);
+      sky = mix(sky, cloud, min(density * 0.8 * sunbird.param.clouds, 1.0));
 
       // Three ranges of hills, paler with distance, with mist in the valleys.
       let land = mix(mix(vec3f(0.17, 0.09, 0.18), vec3f(0.11, 0.19, 0.17), day),
@@ -195,7 +214,7 @@
       let evening = 1.0 - smoothstep(-0.02, 0.12, e);
       let glow = house * evening * max(on, blink);
       let pane = step(max(window.x, window.y), 0.0032);
-      color += vec3f(1.0, 0.7, 0.34) * glow * (1.6 * pane + 0.4 * exp(-length(window) * 160.0));
+      color += sunbird.param.lights * glow * (1.6 * pane + 0.4 * exp(-length(window) * 160.0));
 
       let near_top = 0.84 - 0.08 * ridge(x * 1.6 + 23.0, 9.0);
       let near = land * mix(0.8, 0.55, smoothstep(near_top, 1.0, y));

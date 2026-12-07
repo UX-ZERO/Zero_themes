@@ -4,6 +4,12 @@
  * @author Ultracord
  * @version 1.0.0
  * @mode dark
+ * @param speed number 1 0.25..3 Speed
+ * @param blobs number 8 2..16 Blobs
+ * @param wax color #ff8020 Wax
+ * @param skin color #9e1229 Skin
+ * @param follow switch on Follow the mouse
+ * @param glass select dark|warm|clear Glass
  */
 
 :root {
@@ -29,11 +35,11 @@
       let res = sunbird.resolution;
       let uv = pos.xy / res.y;
       let wide = res.x / res.y;
-      let t = sunbird.time;
+      let t = sunbird.time * sunbird.param.speed;
 
       // Each blob adds r^2 / d^2: where the sum passes 1 is wax.
       var field = 0.0;
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < i32(sunbird.param.blobs); i++) {
          let k = f32(i);
          let h = hash(k + 1.0);
          let rise = fract(t * (0.012 + 0.014 * hash(k + 7.0)) + h);
@@ -47,7 +53,7 @@
       // The blob that follows the mouse, bigger while a button is held.
       let held = 0.075 + 0.03 * sunbird.mouse_down;
       let dm = uv - sunbird.mouse / res.y;
-      field += held * held / max(dot(dm, dm), 1e-5);
+      field += sunbird.param.follow * held * held / max(dot(dm, dm), 1e-5);
 
       // Pools of wax at the bottom and the top.
       field += exp((uv.y - 1.0) * 9.0) * 1.1 + exp(-uv.y * 14.0) * 0.6;
@@ -55,11 +61,20 @@
       // Wax: a deep red skin, hotter orange inside, pinker as it rises.
       let wax = smoothstep(0.96, 1.06, field);
       let inside = smoothstep(1.0, 3.5, field);
-      var hot = mix(vec3f(0.62, 0.07, 0.16), vec3f(1.0, 0.5, 0.12), inside);
+      var hot = mix(sunbird.param.skin, sunbird.param.wax, inside);
       hot = mix(hot, hot * vec3f(0.95, 0.55, 1.15), clamp(1.0 - uv.y, 0.0, 1.0) * 0.6);
 
       // Dark glass, lit from the lamp's base, with a glow around the wax.
-      var color = mix(vec3f(0.03, 0.006, 0.045), vec3f(0.1, 0.02, 0.06), uv.y * uv.y);
+      var low = vec3f(0.03, 0.006, 0.045);
+      var high = vec3f(0.1, 0.02, 0.06);
+      if (sunbird.param.glass == 1u) {
+         low = vec3f(0.08, 0.03, 0.01);
+         high = vec3f(0.22, 0.09, 0.03);
+      } else if (sunbird.param.glass == 2u) {
+         low = vec3f(0.12, 0.12, 0.14);
+         high = vec3f(0.3, 0.3, 0.34);
+      }
+      var color = mix(low, high, uv.y * uv.y);
       color += vec3f(0.5, 0.1, 0.12) * smoothstep(0.3, 0.96, field) * 0.3;
       color = mix(color, hot * 0.82, wax);
       // A thin bright rim where the light catches the skin.

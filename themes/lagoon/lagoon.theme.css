@@ -5,6 +5,12 @@
  * @version 1.0.0
  * @mode dark
  * @backdrop blur
+ * @param speed number 1 0.25..3 Speed
+ * @param size number 1 0.5..2.5 Ripple size
+ * @param light color #8cffe6 Light color
+ * @param shallow color #05333d Shallow water
+ * @param deep color #031229 Deep water
+ * @param opacity number 1 0.3..1.6 Water opacity
  */
 
 :root {
@@ -54,8 +60,8 @@
    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
       let res = sunbird.resolution;
       let s = sunbird.scale;
-      let t = sunbird.time;
-      var p = pos.xy / (190.0 * s);
+      let t = sunbird.time * sunbird.param.speed;
+      var p = pos.xy / (190.0 * s * sunbird.param.size);
 
       // Two layers of moving light, bent by the surface, make the caustics:
       // brightest where their lines cross.
@@ -66,9 +72,9 @@
 
       // Clear shallow water at the top, deeper blue towards the bottom.
       let depth = pos.y / res.y;
-      var color = mix(vec3f(0.02, 0.2, 0.24), vec3f(0.01, 0.07, 0.16), depth);
-      var alpha = mix(0.38, 0.62, depth);
-      color += vec3f(0.55, 1.0, 0.9) * light * mix(0.55, 0.25, depth);
+      var color = mix(sunbird.param.shallow, sunbird.param.deep, depth);
+      var alpha = mix(0.38, 0.62, depth) * sunbird.param.opacity;
+      color += sunbird.param.light * light * mix(0.55, 0.25, depth);
       alpha += light * 0.25;
 
       // Sun shafts from the surface.

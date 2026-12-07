@@ -144,7 +144,128 @@ export function contrast(a, b) {
 const MAX_SHADER_BYTES = 64 * 1024;
 /** What Discord drives in `sunbird`, past the time and the window's size. */
 export const SIGNALS = ['mouse', 'mouse_down', 'focused', 'message', 'mention', 'dm', 'sent', 'typing',
-  'voice_changed', 'in_voice', 'messages', 'date', 'audio'];
+  'typed', 'began_typing', 'voice_changed', 'in_voice', 'messages', 'date', 'audio'];
+
+/*
+ * Settings a theme gives its shader, as Shader Background reads them (its params.rs):
+ *   @param speed number 1 0.25..4 Speed
+ *   @param glow color #ff7a3c Glow
+ *   @param trails switch on Trails
+ *   @param mood select calm|wild Mood
+ * The shader reads `sunbird.param.<name>`: a number as f32, a color as vec3f (0 to 1), a switch as
+ * f32 (1 on, 0 off) and a select as the u32 index of the picked option, the first by default.
+ */
+export const MAX_PARAMS = 16;
+const MAX_OPTIONS = 16;
+const MAX_NAME = 32;
+/** The bytes after the fields every shader gets that hold the settings. */
+const PARAM_BYTES = 256;
+/** Pictures a theme can name, each read with `sunbird_image_<name>(uv)`. */
+export const MAX_IMAGES = 8;
+/** A picture in the theme's folder: PNG or JPEG. */
+export const IMAGE_FILE = /^[a-z0-9]+(?:[-_.][a-z0-9]+)*\.(?:png|jpe?g)$/;
+
+/** A name WGSL can use that clashes with nothing the prelude declares. */
+function identifier(name) {
+  return name.length <= MAX_NAME && !name.startsWith('__') && name !== '_' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+}
+
+const finite = (word) => (/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(word) ? Number(word) : null);
+
+/** One `@param` tag's value as Shader Background reads it, or null where it would skip it. */
+export function parseParam(value) {
+  const words = value.trim().split(/\s+/);
+  const [name, rawKind, first] = words;
+  if (!name || !identifier(name) || !rawKind || first === undefined) return null;
+  const rest = words.slice(3);
+  const kind = rawKind.toLowerCase();
+  let param;
+  if (kind === 'number') {
+    let fallback = finite(first);
+    if (fallback === null) return null;
+    let min;
+    let max;
+    const range = /^(.+)\.\.(.+)$/.exec(rest[0] ?? '');
+    if (range && finite(range[1]) !== null && finite(range[2]) !== null && finite(range[1]) < finite(range[2])) {
+      [min, max] = [finite(range[1]), finite(range[2])];
+      rest.shift();
+      fallback = Math.min(max, Math.max(min, fallback));
+    }
+    param = { kind, default: fallback, ...(min !== undefined ? { min, max } : {}) };
+  } else if (kind === 'color') {
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(first)?.[1];
+    if (!hex) return null;
+    const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex;
+    param = { kind, default: `#${full.toLowerCase()}` };
+  } else if (kind === 'switch') {
+    const on = { on: true, true: true, off: false, false: false }[first.toLowerCase()];
+    if (on === undefined) return null;
+    param = { kind, default: on };
+  } else if (kind === 'select') {
+    const options = first.split('|').filter(Boolean);
+    if (!options.length || options.length > MAX_OPTIONS) return null;
+    param = { kind, default: options[0], options };
+  } else {
+    return null;
+  }
+  return { name, label: rest.join(' ') || name, ...param };
+}
+
+/** Each setting's WGSL type, and where it starts in the settings' bytes, for those that fit. */
+export function paramLayout(params) {
+  const out = [];
+  let end = 0;
+  for (const param of params) {
+    const type = param.kind === 'color' ? 'vec3f' : param.kind === 'select' ? 'u32' : 'f32';
+    const [align, size] = type === 'vec3f' ? [16, 12] : [4, 4];
+    const at = Math.ceil(end / align) * align;
+    if (at + size > PARAM_BYTES) break;
+    out.push({ ...param, type, offset: at });
+    end = at + size;
+  }
+  return out;
+}
+
+/** WGSL for a setting's value, as the shader would read it. */
+export function paramLiteral(param, value = param.default) {
+  if (param.kind === 'color') {
+    const hex = /^#([0-9a-f]{6})$/i.exec(String(value))?.[1] ?? param.default.slice(1);
+    const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+    return `vec3f(${[r, g, b].map((v) => Number(v.toFixed(6))).join(', ')})`;
+  }
+  if (param.kind === 'select') return `${Math.max(0, param.options.indexOf(value))}u`;
+  if (param.kind === 'switch') return `f32(${value ? 1 : 0})`;
+  const number = Number.isFinite(Number(value)) ? Number(value) : param.default;
+  return `f32(${number})`;
+}
+
+/**
+ * The theme with its settings written into the shader as their defaults and its `@param` tags
+ * taken out, for builds of Shader Background that do not read settings yet.
+ */
+export function bakeParams(css, params) {
+  const byName = new Map(params.map((param) => [param.name, param]));
+  return css
+    .replace(/^[ \t]*\*?[ \t]*@param[ \t].*(?:\r?\n|$)/gm, '')
+    .replace(/\bsunbird\s*\.\s*param\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)/g, (whole, name) =>
+      byName.has(name) ? `(${paramLiteral(byName.get(name))})` : whole);
+}
+
+/** Every `@key value` line of the header comment, for tags a theme can give more than once. */
+export function headerTags(css, key) {
+  const comment = /\/\*([\s\S]*?)\*\//.exec(css)?.[1] ?? '';
+  const out = [];
+  for (const line of comment.split(/\r?\n/)) {
+    const match = /@(\w+)\s+(.*)$/.exec(line);
+    if (match && match[1] === key) out.push(match[2].trim());
+  }
+  return out;
+}
+
+/** A name for a picture: one `sunbird_image_<name>` can use without clashing with the others. */
+function imageName(name) {
+  return identifier(name) && !['size', 'texel', 'texture'].includes(name) && !name.endsWith('_size');
+}
 
 /** How many characters of space and `/* *\/` comments `text` starts with. */
 function cssSpace(text) {
@@ -291,7 +412,7 @@ function uncommented(code) {
  * returns what the catalog says of its background shader, or null without one. The code itself
  * is compiled where it runs: Sunbird reports its errors, and so does the site's preview.
  */
-function checkShaders(shaders, fields, errors, warnings) {
+function checkShaders(shaders, fields, errors, warnings, css) {
   for (const shader of shaders) {
     if (!shader.closed) errors.push(`@shader ${shader.name}: the block is not closed`);
     if (shader.name.toLowerCase() !== 'background') errors.push(`@shader ${shader.name}: Sunbird only draws "@shader background"`);
@@ -309,9 +430,39 @@ function checkShaders(shaders, fields, errors, warnings) {
       errors.push(`@resolution must be a percent from 25 to 100, like 50% (got "${fields.resolution}")`);
     }
   }
-  if (fields.image) errors.push('@image is not taken yet: the store has no way to ship a picture with a theme');
+  // Pictures: `@image <file>`, read with `sunbird_image(uv)`, and `@image <name> <file>`, read with
+  // `sunbird_image_<name>(uv)`. Each file sits next to the theme, and the store puts it in the file.
+  const images = [];
+  for (const value of headerTags(css, 'image')) {
+    const words = value.split(/\s+/);
+    const [name, file] = words.length === 1 ? ['', words[0]] : words;
+    if (words.length > 2) {
+      errors.push(`@image ${value}: give a file, or a name then a file`);
+    } else if (name && !imageName(name)) {
+      errors.push(`@image ${name}: a picture's name is a WGSL name (letters, digits, _), not "size", "texel" or "texture" and not ending in _size`);
+    } else if (!IMAGE_FILE.test(file)) {
+      errors.push(`@image ${value}: the picture is a .png or .jpg file next to the theme, named in lowercase`);
+    } else if (images.some((image) => image.name === name)) {
+      errors.push(name ? `@image ${name} is given twice` : 'the theme has two unnamed @image: name all but one');
+    } else {
+      images.push({ name, file });
+    }
+  }
+  if (images.length > MAX_IMAGES) errors.push(`the theme names ${images.length} pictures, over Shader Background's ${MAX_IMAGES}`);
+
+  const params = [];
+  for (const value of headerTags(css, 'param')) {
+    const param = parseParam(value);
+    if (!param) errors.push(`@param ${value}: not a setting Shader Background reads (see its kinds: number, color, switch, select)`);
+    else if (params.some((known) => known.name === param.name)) errors.push(`@param ${param.name} is given twice`);
+    else params.push(param);
+  }
+  if (params.length > MAX_PARAMS) errors.push(`the theme has ${params.length} @param, over Shader Background's ${MAX_PARAMS}`);
+  else if (paramLayout(params).length < params.length) errors.push(`the settings take more than ${PARAM_BYTES} bytes: use fewer colors`);
+
   if (!background) {
     for (const key of ['backdrop', 'resolution']) if (fields[key]) warnings.push(`@${key} only applies to a theme with a @shader background`);
+    if (images.length || params.length) warnings.push('@image and @param only apply to a theme with a @shader background');
     return null;
   }
 
@@ -326,7 +477,22 @@ function checkShaders(shaders, fields, errors, warnings) {
   if (/\bsunbird_(?:buffer|texel)\b/.test(code) && !state) {
     errors.push('sunbird_buffer reads what `state` draws: add a @fragment fn state returning @location(0) vec4f');
   }
-  if (/\bsunbird_(?:image|cover)\b/.test(code)) errors.push('the shader reads a picture, which the store cannot ship with a theme yet');
+  // The pictures it reads are the ones the header names.
+  for (const match of code.matchAll(/\bsunbird_(image|cover)(?:_([A-Za-z0-9_]+))?\s*\(/g)) {
+    let name = match[2] ?? '';
+    if (match[1] === 'image' && ['size', 'texel'].includes(name)) name = '';
+    else if (match[1] === 'image' && name.endsWith('_size')) name = name.slice(0, -'_size'.length);
+    const named = images.some((image) => image.name === name) || (!name && images.length);
+    if (!named) errors.push(name ? `the shader reads the picture "${name}": add "@image ${name} <file>"` : 'the shader reads a picture: add "@image <file>" to the header');
+  }
+  // And the settings it reads are the ones it declares, each by its name.
+  for (const match of code.matchAll(/\bsunbird\s*\.\s*param\b(\s*\.\s*([A-Za-z_][A-Za-z0-9_]*))?/g)) {
+    if (!match[2]) errors.push('read each setting as sunbird.param.<name>, not sunbird.param as a whole');
+    else if (!params.some((param) => param.name === match[2])) errors.push(`the shader reads sunbird.param.${match[2]}: add "@param ${match[2]} ..." to the header`);
+  }
+  for (const param of params) {
+    if (!new RegExp(`\\bparam\\s*\\.\\s*${param.name}\\b`).test(code)) warnings.push(`@param ${param.name} is never read by the shader`);
+  }
 
   const reads = new Set();
   for (const match of code.matchAll(/\.\s*([a-z_]+)\b/g)) if (SIGNALS.includes(match[1])) reads.add(match[1]);
@@ -338,6 +504,8 @@ function checkShaders(shaders, fields, errors, warnings) {
     ...(backdrop ? { backdrop } : {}),
     ...(resolution ? { resolution } : {}),
     reads: SIGNALS.filter((signal) => reads.has(signal)),
+    ...(params.length ? { params } : {}),
+    ...(images.length ? { images } : {}),
   };
 }
 
@@ -542,7 +710,7 @@ export function checkTheme(name, css) {
   if (mode && !['dark', 'light'].includes(mode)) errors.push(`@mode must be dark or light (got "${fields.mode}")`);
 
   const { rest, shaders } = extractShaders(css);
-  const shader = checkShaders(shaders, fields, errors, warnings);
+  const shader = checkShaders(shaders, fields, errors, warnings, css);
 
   // Blocks of custom properties and comments, nothing else: no imports, URLs or component rules,
   // which Sunbird would ignore anyway.

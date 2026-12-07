@@ -6,6 +6,14 @@
  * @mode dark
  * @source https://www.shadertoy.com/view/cljGR3
  * @license CC BY-NC-SA 3.0, Copyright (c) Pudi
+ * @param speed number 1 0..3 Speed
+ * @param shake number 0.3 0..1 Shake
+ * @param backdrop color #b3ec0f Background
+ * @param blood color #b3ec0f Blood
+ * @param skin color #9e0018 Skin
+ * @param hair color #440032 Hair
+ * @param hair_shadow color #1c003e Hair shadow
+ * @param vignette switch on Vignette
  */
 
 /* Shader: "Power" by Pudi, on Shadertoy: https://www.shadertoy.com/view/cljGR3
@@ -30,15 +38,10 @@
 }
 
 @shader background {
-   const BLOOD_COLOR = vec3f(0.701961, 0.925490, 0.058824);
-   const BACKGROUND_COLOR = vec3f(0.701961, 0.925490, 0.058824);
    const BRIGHT_RED = vec3f(0.996078, 0.317647, 0.2);
    const TEETH_COLOR = vec3f(1.054118, 0.917647, 1.063529);
    const BORDER_COLOR = vec3f(0.01, 0.01, 0.01);
-   const SKIN_COLOR = vec3f(0.619608, 0.0, 0.094118);
    const HIGHLIGHT_COLOR = vec3f(1.129412, 0.225882, 0.084706);
-   const HAIR_COLOR = vec3f(0.266667, 0.0, 0.196078);
-   const HAIR_SHADOW_COLOR = vec3f(0.109804, 0.0, 0.243137);
    const PI = 3.14159265;
    const ROT45 = mat2x2f(0.707, -0.707, 0.707, 0.707);
 
@@ -338,7 +341,7 @@
          st *= 2.5;
          s /= 2.0;
          st = st * ROT45;
-         st.y += sunbird.time * 0.05;
+         st.y += sunbird.time * sunbird.param.speed * 0.05;
       }
       return ret;
    }
@@ -346,14 +349,14 @@
    fn background(uv0: vec2f) -> vec3f {
       var uv = uv0 * rot(-PI / 2.0);
       uv = clog(uv);
-      uv.x -= sunbird.time * 0.1;
+      uv.x -= sunbird.time * sunbird.param.speed * 0.1;
       uv /= PI;
       let fa1 = fbm(uv * rot(sin(uv.x) * 0.001), 5.0);
       let fb1 = fbm(uv, 5.0);
       let fa2 = fbm(uv + sin(uv.x * 15.0) + fa1 * 5.0, 4.0);
       let fb2 = fbm(uv + fb1, 5.0);
       var col = vec3f(0.0);
-      col = mix(col, BACKGROUND_COLOR, pow(sat(fb2 * 2.4), 1.5));
+      col = mix(col, sunbird.param.backdrop, pow(sat(fb2 * 2.4), 1.5));
       col = mix(col, vec3f(0.4, 0.3, 0.7), pow(sat(fb2 * 0.7), 1.9));
       col = mix(col, vec3f(0.3, 0.6, 0.6), pow(sat(fa2 * 1.5), 20.0) * 0.7);
       col = mix(col, vec3f(0.0), voronoi(uv * 10.0 + fa1 * 4.0) * 0.8);
@@ -399,7 +402,7 @@
          vec2f(3.0, 4.0), 0.06, -1.0);
 
       let mouth = max(curve_lower.x, curve_upper.x);
-      layer_flat(fc, mouth, vec4f(SKIN_COLOR * 0.35, 1.0));
+      layer_flat(fc, mouth, vec4f(sunbird.param.skin * 0.35, 1.0));
       var tuv = uv - vec2f(0.0, -0.48 + poff);
       tuv.x = abs(tuv.x);
       var tongue = sd_line(tuv, vec2f(0.1, 0.20), vec2f(-0.3, 0.0)) - 0.19 + p.displacement * 0.002;
@@ -441,7 +444,7 @@
       var ear = sd_uneven_capsule(euv, vec2f(0.04, -0.04), vec2f(0.17, 0.33), 0.07, 0.20);
       ear = smax(ear, -b, 0.4);
       let head = smin(egg, ear, 0.13);
-      layer_stroked(fc, head, vec4f(SKIN_COLOR, 1.0), p.stroke);
+      layer_stroked(fc, head, vec4f(sunbird.param.skin, 1.0), p.stroke);
 
       var snail = sd_uneven_capsule(euv, vec2f(0.04, 0.05), vec2f(0.17, 0.35), 0.10, 0.13);
       snail = smax(snail, -b, 0.87);
@@ -622,9 +625,9 @@
       on_neck = min(on_neck, sd_line_y(luv, 0.2, w * 1.5));
 
       let weirmo = sin(uv.x * 10.0 + p.displacement * 24.0 + 3.1) * 0.003;
-      layer_stroked(fc, body, vec4f(SKIN_COLOR, 1.0), p.stroke);
-      layer_flat(fc, on_neck, vec4f(BLOOD_COLOR, 1.0));
-      layer_flat(fc, head_shadow, vec4f(SKIN_COLOR * 0.01, 0.5));
+      layer_stroked(fc, body, vec4f(sunbird.param.skin, 1.0), p.stroke);
+      layer_flat(fc, on_neck, vec4f(sunbird.param.blood, 1.0));
+      layer_flat(fc, head_shadow, vec4f(sunbird.param.skin * 0.01, 0.5));
       layer_stroked_mask(fc, areas, vec4f(vec3f(0.3, 0.1, 0.1) * 0.25, 0.9), p.stroke, weirmo);
       layer_flat(fc, strokes + weirmo, vec4f(BORDER_COLOR, 1.0));
 
@@ -688,7 +691,7 @@
       highlight = min(highlight, clight);
 
       let huv = head_transform((uv + vec2f(0.02, 1.02)) * vec2f(2.0, 1.0), p, 1.0);
-      let hair_color = mix(HAIR_COLOR, HAIR_SHADOW_COLOR, aa(sd_circle(huv, 1.6)));
+      let hair_color = mix(sunbird.param.hair, sunbird.param.hair_shadow, aa(sd_circle(huv, 1.6)));
       layer_stroked(fc, hair, vec4f(hair_color, 1.0), p.stroke * 1.2);
       draw_highlight(fc, highlight);
 
@@ -767,13 +770,13 @@
 
       layer_flat(fc, skin_shadow, vec4f((*fc).rgb * 0.2, 0.5));
       var mask = dot(head_uv, vec2f(5.13, 1.31)) + 3.81;
-      layer_stroked_mask(fc, right_hair, vec4f(HAIR_COLOR, 1.0), p.stroke, mask);
+      layer_stroked_mask(fc, right_hair, vec4f(sunbird.param.hair, 1.0), p.stroke, mask);
       mask = dot(suv, vec2f(-3.86, -0.54)) - 12.0;
-      layer_stroked_mask(fc, right_hair_shadow, vec4f(HAIR_SHADOW_COLOR, 1.0), p.stroke * 1.4, mask);
-      layer_stroked(fc, right_curl, vec4f(HAIR_COLOR, 1.0), p.stroke * 1.1);
+      layer_stroked_mask(fc, right_hair_shadow, vec4f(sunbird.param.hair_shadow, 1.0), p.stroke * 1.4, mask);
+      layer_stroked(fc, right_curl, vec4f(sunbird.param.hair, 1.0), p.stroke * 1.1);
       mask = dot(uv, vec2f(0.6, -0.48)) - 0.33;
-      layer_stroked_mask(fc, left_curl, vec4f(HAIR_COLOR, 1.0), p.stroke * 1.4, mask);
-      layer_flat(fc, lcurl_shadow, vec4f(HAIR_SHADOW_COLOR, 1.0));
+      layer_stroked_mask(fc, left_curl, vec4f(sunbird.param.hair, 1.0), p.stroke * 1.4, mask);
+      layer_flat(fc, lcurl_shadow, vec4f(sunbird.param.hair_shadow, 1.0));
 
       draw_highlight(fc, highlight);
    }
@@ -810,7 +813,7 @@
       on_mouth = max(on_mouth, -dmouth + 0.002);
       blood = min(blood, on_mouth);
 
-      layer_flat(fc, blood, vec4f(BLOOD_COLOR, 1.0));
+      layer_flat(fc, blood, vec4f(sunbird.param.blood, 1.0));
    }
 
    @fragment
@@ -821,11 +824,12 @@
       var uv = (2.0 * frag - res) / res.y;
       uv *= 1.5;
       uv.y -= 0.1;
-      let time = sunbird.time;
+      let time = sunbird.time * sunbird.param.speed;
 
-      let t = time + 0.1;
-      uv += (vec2f(fbm(vec2f(t, 0.0), 3.0), fbm(vec2f(t, 1.0), 3.0)) * 2.0 - 1.0) * 0.025
-         * (1.0 - length(uv * 0.05));
+      // The camera drifts a little, as far as Shake says: 1 is the original's reach and pace.
+      let t = time * mix(0.4, 1.0, sunbird.param.shake) + 0.1;
+      uv += (vec2f(fbm(vec2f(t, 0.0), 2.0), fbm(vec2f(t, 1.0), 2.0)) * 2.0 - 1.0) * 0.025
+         * sunbird.param.shake * (1.0 - length(uv * 0.05));
       var p: Params;
       p.time = time;
       p.shift = cos(p.time) * 0.5 + 0.5;
@@ -857,7 +861,8 @@
       col = pow(col, vec3f(1.74, 1.71, 1.48));
 
       let in_uv = frag / res;
-      col *= sat(pow(500.0 * in_uv.x * in_uv.y * (1.0 - in_uv.x) * (1.0 - in_uv.y), 0.256));
+      let vignette = sat(pow(500.0 * in_uv.x * in_uv.y * (1.0 - in_uv.x) * (1.0 - in_uv.y), 0.256));
+      col *= select(1.0, vignette, sunbird.param.vignette > 0.5);
 
       col += noise(uv * 500.0) * 0.015 * ss(-1.47, 0.58, uv.y);
       return vec4f(col, 1.0);

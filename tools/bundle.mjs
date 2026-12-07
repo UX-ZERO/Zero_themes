@@ -3,17 +3,24 @@
 // every file.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { bakeParams } from './theme-check.mjs';
 import { inspectTheme, listThemes, root } from './themes.mjs';
 
 const ASSETS = 'https://assets.ultracord.dev/';
 // The deploy workflow uploads each theme version here, where GitHub counts the downloads.
 const RELEASE = 'https://github.com/acasamit/ultracord/releases/download/themes/';
 const dist = join(root, 'dist');
-// Released Sunbird does not draw theme shaders yet. Until a release does, a theme with one is
-// listed as coming soon: the site shows its preview, without a download.
-const SHADERS_RELEASED = false;
+// Sunbird's catalog has the Shader Background plugin, which draws them. Set to false, a theme with
+// a shader would be listed as coming soon: the site shows its preview, without a download.
+const SHADERS_RELEASED = true;
+// Released Shader Background (0.1.0) has no theme settings, named pictures or `sunbird.typed`
+// yet: sunbird-tools/plugins#2 adds them. Until a release has them, a theme's settings are written
+// into its file as their defaults, and one that needs the rest says so (`needsUpdate`).
+const SETTINGS_RELEASED = false;
+const NEWER_SIGNALS = ['typed', 'began_typing'];
+const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 
 await rm(dist, { recursive: true, force: true });
 
@@ -50,7 +57,7 @@ async function still(name) {
 }
 
 /** What the catalog says of a theme's background shader. */
-function shaderEntry({ code, entry, state, backdrop, resolution, reads }, picture) {
+function shaderEntry({ code, entry, state, backdrop, resolution, reads, params }, picture, images, baked) {
   return {
     code,
     entry,
@@ -58,8 +65,32 @@ function shaderEntry({ code, entry, state, backdrop, resolution, reads }, pictur
     ...(backdrop ? { backdrop } : {}),
     ...(resolution ? { resolution } : {}),
     reads,
+    ...(params ? { params } : {}),
+    // The file has the settings' defaults written in, so they cannot be changed in Discord yet.
+    ...(baked ? { settingsBaked: true } : {}),
+    ...(images.length ? { images } : {}),
     ...(picture ? { still: picture } : {}),
   };
+}
+
+/**
+ * The theme's pictures, copied next to it for the site's preview, and its file with each one in
+ * its `@image` tag as a `data:` URL, which Shader Background reads like a file.
+ */
+async function pictures(name, theme) {
+  let css = theme.css;
+  const images = [];
+  for (const { name: picture, file } of theme.shader?.images ?? []) {
+    const bytes = await readFile(join(root, 'themes', name, file));
+    await mkdir(join(themesOut, name), { recursive: true });
+    await writeFile(join(themesOut, name, file), bytes);
+    images.push({ name: picture, url: `${ASSETS}themes/${name}/${file}` });
+    const url = `data:${MIME[file.split('.').pop()]};base64,${bytes.toString('base64')}`;
+    const tag = new RegExp(`(@image[ \\t]+${picture ? `${picture}[ \\t]+` : ''})${file.replace(/[.]/g, '\\.')}[ \\t]*$`, 'm');
+    if (!tag.test(css)) throw new Error(`theme ${name}: no @image tag for ${file}`);
+    css = css.replace(tag, (whole, before) => `${before}${url}`);
+  }
+  return { css, images };
 }
 
 const themesOut = join(dist, 'themes');
@@ -71,7 +102,13 @@ for (const name of await listThemes()) {
     console.error(`theme ${name}: run "npm run check" first\n  ${theme.errors.join('\n  ')}`);
     process.exit(1);
   }
-  const bytes = Buffer.from(theme.css, 'utf8');
+  const { css: withPictures, images } = await pictures(name, theme);
+  const needsUpdate = Boolean(theme.shader) && !SETTINGS_RELEASED &&
+    (images.some((image) => image.name) || theme.shader.reads.some((signal) => NEWER_SIGNALS.includes(signal)));
+  // Without settings in released Shader Background, a theme that runs there gets its defaults.
+  const baked = Boolean(theme.shader?.params) && !SETTINGS_RELEASED && !needsUpdate;
+  const file = baked ? bakeParams(withPictures, theme.shader.params) : withPictures;
+  const bytes = Buffer.from(file, 'utf8');
   await writeFile(join(themesOut, theme.file), bytes);
   const { name: title, description, version, author, source, license } = theme.fields;
   const soon = Boolean(theme.shader) && !SHADERS_RELEASED;
@@ -85,6 +122,7 @@ for (const name of await listThemes()) {
     ...(source ? { source, license } : {}),
     url: `${ASSETS}themes/${theme.file}`,
     ...(soon ? { comingSoon: true } : { download: `${RELEASE}${name}-${version}.theme.css` }),
+    ...(needsUpdate ? { needsUpdate: true } : {}),
     // The broad colors and the other tokens it sets, in its dark look (its light one with
     // `@mode light`). A theme that follows Discord's mode has its light look too.
     ...(theme.mode ? { mode: theme.mode } : {}),
@@ -93,7 +131,7 @@ for (const name of await listThemes()) {
     ...(theme.lightColors ? { light: { colors: theme.lightColors, tokens: theme.lightTokens } } : {}),
     ...(typeof theme.radiusScale === 'number' ? { radiusScale: theme.radiusScale } : {}),
     // The background shader's WGSL, which the site runs for the preview, and what it reads.
-    ...(theme.shader ? { shader: shaderEntry(theme.shader, await still(name)) } : {}),
+    ...(theme.shader ? { shader: shaderEntry(theme.shader, await still(name), images, baked) } : {}),
     size: bytes.length,
     sha256: createHash('sha256').update(bytes).digest('hex'),
   });
