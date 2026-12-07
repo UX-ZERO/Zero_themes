@@ -1,0 +1,156 @@
+/**
+ * @name 95 Like
+ * @description Authentic Windows 95 Standard color scheme for Discord Phoenix
+ * @author toxin.zero
+ * @tags retro, minimal
+ * @version 1.3.0
+ * @mode light
+ */
+
+:root {
+    /* ========================================
+       WINDOWS 95 STANDARD SYSTEM COLORS
+       ======================================== */
+
+    /* Button face, panels and menu surfaces */
+    --bg-tertiary: #C0C0C0;
+    --bg-secondary: #C0C0C0;
+
+    /* Classic white window interior */
+    --bg-primary: #FFFFFF;
+
+    /* 3D light highlight */
+    --bg-elevated: #DFDFDF;
+
+    /* Active title bar and selection blue */
+    --accent-color: #000080;
+
+    /* Classic system text */
+    --text-normal: #000000;
+    --text-muted: #808080;
+
+    /* Button shadow */
+    --ui-border-color: #808080;
+
+    /* ========================================
+       WINDOWS 95 SURFACES
+       ======================================== */
+
+    --background-primary: #FFFFFF;
+    --background-secondary: #C0C0C0;
+    --background-secondary-alt: #C0C0C0;
+    --background-tertiary: #C0C0C0;
+    --background-floating: #DFDFDF;
+
+    /* Desktop teal and active selection blue */
+    --background-accent: #008080;
+
+    /* Classic Windows selection interactions */
+    --background-modifier-hover: rgba(0, 0, 128, 0.06);
+    --background-modifier-active: rgba(0, 0, 128, 0.12);
+    --background-modifier-selected: rgba(0, 0, 128, 0.20);
+    --background-modifier-accent: #808080;
+
+    /* Explicit surface hierarchy */
+    --background-base-lowest: #C0C0C0;
+    --background-base-lower: #C0C0C0;
+    --background-base-low: #FFFFFF;
+
+    --background-surface-high: #DFDFDF;
+    --background-surface-higher: #FFFFFF;
+    --background-surface-highest: #FFFFFF;
+
+    /* ========================================
+       TEXT AND TITLE BAR COLORS
+       ======================================== */
+
+    --header-primary: #000000;
+    --header-secondary: #808080;
+
+    --text-link: #0000FF;
+
+    --channels-default: #000000;
+    --channel-icon: #000000;
+
+    --interactive-normal: #000000;
+    --interactive-hover: #000080;
+    --interactive-active: #000080;
+    --interactive-muted: #808080;
+
+    /* ========================================
+       CLASSIC WINDOWS 95 BUTTONS
+       ======================================== */
+
+    /* Button face: #C0C0C0 */
+    --button-filled-brand-background: #C0C0C0;
+    --button-filled-brand-background-hover: #DFDFDF;
+    --button-filled-brand-background-active: #C0C0C0;
+    --button-filled-brand-text: #000000;
+
+    --control-primary-background-default: #C0C0C0;
+    --control-primary-background-hover: #DFDFDF;
+    --control-primary-background-active: #C0C0C0;
+    --control-primary-text-default: #000000;
+
+    /* ========================================
+       WINDOWS, CHAT AND INPUT FIELDS
+       ======================================== */
+
+    --channeltextarea-background: #FFFFFF;
+    --input-background: #FFFFFF;
+    --input-background-default: #FFFFFF;
+    --input-border-default: #808080;
+
+    /* ========================================
+       MENUS, MODALS AND CARDS
+       ======================================== */
+
+    --modal-background: #C0C0C0;
+    --modal-footer-background: #C0C0C0;
+
+    --card-background-default: #C0C0C0;
+    --card-primary-bg: #C0C0C0;
+    --card-secondary-bg: #DFDFDF;
+
+    /* ========================================
+       ORIGINAL WINDOWS 95 3D BORDER RAMP
+       ======================================== */
+
+    /* Lightest: button highlight */
+    --border-subtle: #FFFFFF;
+
+    /* Button shadow */
+    --border-normal: #808080;
+
+    /* Darkest: window frame / dark shadow */
+    --border-strong: #000000;
+
+    /* ========================================
+       SCROLLBARS
+       ======================================== */
+
+    --scrollbar-thin-thumb: #808080;
+    --scrollbar-thin-track: #C0C0C0;
+
+    --scrollbar-auto-thumb: #808080;
+    --scrollbar-auto-track: #C0C0C0;
+
+    /* ========================================
+       WINDOWS 95 BRAND AND SELECTION COLORS
+       ======================================== */
+
+    --brand-experiment: #000080;
+    --brand-experiment-560: #000080;
+    --brand-experiment-600: #000080;
+
+    --text-brand: #000080;
+    --icon-brand: #000080;
+    --focus-primary: #000080;
+
+    /* ========================================
+       CLASSIC WINDOWS 95 GEOMETRY
+       ======================================== */
+
+    /* Windows 95 uses square corners */
+    --radius-scale: 0;
+}
