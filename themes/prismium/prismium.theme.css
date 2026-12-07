@@ -1,0 +1,697 @@
+/**
+ * @name Prismium
+ * @description Iridescent liquid chrome with flowing metallic blobs, holographic rainbow reflections, organic folds and interactive mouse distortion.
+ * @author Toxin.Zero
+ * @tags abstract
+ * @version 1.2.0
+ * @mode dark
+ * @inspiration Iridescent Liquid Chrome by Pavlo Zhukov
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(5 5 12 / 16%);
+    --bg-secondary: rgb(7 8 16 / 12%);
+    --bg-primary: rgb(3 4 9 / 8%);
+
+    --bg-elevated: #0c0d18;
+    --modal-background: #090b14;
+
+    --accent-color: #b78cff;
+
+    --text-normal: #f5efff;
+    --text-muted: #a59dbb;
+
+    --ui-border-color: rgb(183 140 255 / 22%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #060710;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(183 140 255 / 8%);
+    --background-modifier-active: rgb(183 140 255 / 13%);
+    --background-modifier-selected: rgb(183 140 255 / 17%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #f7f2ff;
+    --header-secondary: #b8a8d7;
+
+    --text-link: #b9a1ff;
+
+    --channels-default: #a59dbb;
+    --channel-icon: #a59dbb;
+
+    --interactive-normal: #c3b6dc;
+    --interactive-hover: #ffffff;
+    --interactive-active: #c18cff;
+    --interactive-muted: #605475;
+
+    --button-filled-brand-background: #7753ae;
+    --button-filled-brand-background-hover: #9c70dc;
+    --button-filled-brand-background-active: #583b87;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #7753ae;
+    --control-primary-background-hover: #9c70dc;
+    --control-primary-background-active: #583b87;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: #090a13;
+    --input-background: #090a13;
+
+    --scrollbar-thin-thumb: #38304e;
+    --scrollbar-thin-track: transparent;
+
+    --scrollbar-auto-thumb: #38304e;
+    --scrollbar-auto-track: #03040a;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #9067cf;
+    --brand-experiment-600: #69469d;
+}
+
+@shader background {
+
+    fn hash(n: f32) -> f32 {
+        return fract(
+            sin(n * 12.9898) * 43758.5453
+        );
+    }
+
+    fn hash2(p: vec2f) -> f32 {
+        return fract(
+            sin(
+                dot(
+                    p,
+                    vec2f(127.1, 311.7)
+                )
+            ) * 43758.5453
+        );
+    }
+
+    fn noise2(p: vec2f) -> f32 {
+        let i = floor(p);
+        let f = fract(p);
+        let u = f * f * (vec2f(3.0) - 2.0 * f);
+
+        let a = hash2(i);
+        let b = hash2(i + vec2f(1.0, 0.0));
+        let c = hash2(i + vec2f(0.0, 1.0));
+        let d = hash2(i + vec2f(1.0, 1.0));
+
+        return mix(
+            mix(a, b, u.x),
+            mix(c, d, u.x),
+            u.y
+        );
+    }
+
+    fn fbm(p: vec2f) -> f32 {
+        var q = p;
+        var value = 0.0;
+        var amplitude = 0.5;
+
+        for (var i = 0; i < 4; i++) {
+            value += noise2(q) * amplitude;
+            q = q * 2.03 + vec2f(13.7, 9.2);
+            amplitude *= 0.5;
+        }
+
+        return value;
+    }
+
+    fn square(x: f32) -> f32 {
+        return x * x;
+    }
+
+    fn silkTube(x: f32, steep: f32) -> f32 {
+        let v = sin(x + steep * sin(x));
+        return v - 0.22 * (1.0 - v * v);
+    }
+
+    fn rotate2(p: vec2f, a: f32) -> vec2f {
+        let c = cos(a);
+        let s = sin(a);
+
+        return vec2f(
+            p.x * c - p.y * s,
+            p.x * s + p.y * c
+        );
+    }
+
+    fn liquidField(
+        uv: vec2f,
+        t: f32,
+        wide: f32,
+        mouse: vec2f,
+        held: f32
+    ) -> f32 {
+
+        let warped = uv + vec2f(
+            0.035 * sin(uv.y * 3.2 + t * 0.25),
+            0.025 * cos(uv.x * 3.7 - t * 0.20)
+        );
+
+        var field = 0.0;
+
+        for (var i = 0; i < 8; i++) {
+            let k = f32(i);
+
+            let h = hash(k + 1.0);
+
+            let rise = fract(
+                t * (
+                    0.012 + 0.014 * hash(k + 7.0)
+                ) + h
+            );
+
+            let x = wide * (
+                0.08 + 0.84 * hash(k + 3.0)
+            ) + 0.07 * sin(
+                t * 0.3 + k * 2.1
+            );
+
+            let y = 1.25 - rise * 1.5;
+
+            let radius = 0.065
+                + 0.065 * hash(k + 5.0);
+
+            let d = warped - vec2f(x, y);
+
+            field += radius * radius
+                / max(dot(d, d), 0.00001);
+        }
+
+        // Mouse-controlled liquid body.
+
+        let mouseRadius = 0.078 + 0.035 * held;
+
+        let mouseDelta = warped - mouse;
+
+        field += mouseRadius * mouseRadius
+            / max(
+                dot(mouseDelta, mouseDelta),
+                0.00001
+            );
+
+        // Additional organic liquid folds.
+
+        let fold1 = warped.x * 2.6
+            + 0.55 * sin(
+                warped.y * 2.8 + t * 0.22
+            );
+
+        let fold2 = warped.x * 1.8
+            + warped.y * 1.6
+            + 0.42 * cos(
+                warped.y * 2.1 - t * 0.17
+            );
+
+        field += 0.075
+            / (0.18 + abs(sin(fold1)));
+
+        field += 0.045
+            / (0.22 + abs(sin(fold2)));
+
+        // Liquid pools.
+
+        field += exp(
+            (uv.y - 1.0) * 9.0
+        ) * 1.1;
+
+        field += exp(
+            -uv.y * 14.0
+        ) * 0.6;
+
+        return field;
+    }
+
+    fn environment(
+        direction: vec3f,
+        roughness: f32,
+        time: f32
+    ) -> vec3f {
+
+        let d = normalize(direction);
+
+        let sharpness = 10.0
+            / (1.0 + roughness * 2.5);
+
+        let cobalt = exp(
+            sharpness * dot(
+                d,
+                normalize(vec3f(-0.18, -0.10, 0.98))
+            )
+        );
+
+        let cyan = exp(
+            sharpness * dot(
+                d,
+                normalize(vec3f(0.45, -0.32, 0.83))
+            )
+        );
+
+        let teal = exp(
+            sharpness * dot(
+                d,
+                normalize(vec3f(-0.12, 0.65, 0.75))
+            )
+        );
+
+        let gold = exp(
+            sharpness * dot(
+                d,
+                normalize(vec3f(0.52, 0.46, 0.72))
+            )
+        );
+
+        let red = exp(
+            sharpness * dot(
+                d,
+                normalize(vec3f(-0.62, 0.24, 0.75))
+            )
+        );
+
+        let violet = exp(
+            sharpness * dot(
+                d,
+                normalize(vec3f(-0.55, -0.52, 0.65))
+            )
+        );
+
+        let weights = cobalt + cyan + teal
+            + gold + red + violet + 0.0001;
+
+        var color = (
+            vec3f(0.02, 0.48, 3.45) * cobalt
+            + vec3f(0.00, 2.55, 4.10) * cyan
+            + vec3f(0.00, 2.15, 3.10) * teal
+            + vec3f(4.60, 1.55, 0.04) * gold
+            + vec3f(4.20, 0.06, 0.14) * red
+            + vec3f(0.60, 0.08, 2.95) * violet
+        ) / weights;
+
+        let moving = vec3f(
+            0.5 + 0.5 * sin(time * 0.12),
+            0.5 + 0.5 * sin(time * 0.12 + 2.094),
+            0.5 + 0.5 * sin(time * 0.12 + 4.188)
+        );
+
+        let strip1 = exp(
+            -square(dot(
+                d,
+                normalize(vec3f(0.74, -0.50, -0.45))
+            ) / (0.085 + roughness * 0.16))
+        );
+
+        let strip2 = exp(
+            -square(dot(
+                d,
+                normalize(vec3f(0.84, 0.42, -0.34))
+            ) / (0.045 + roughness * 0.12))
+        );
+
+        color += vec3f(1.1, 1.65, 2.75) * strip1;
+        color += moving * strip2 * 3.0;
+
+        return color;
+    }
+
+    fn iridescence(
+        ndotv: f32,
+        thickness: f32,
+        time: f32
+    ) -> vec3f {
+
+        let opticalThickness = thickness
+            * (0.42 + 0.58 * ndotv);
+
+        let phase = opticalThickness
+            + time * 0.018;
+
+        let waves = vec3f(
+            phase,
+            phase * 1.15 + 0.33,
+            phase * 1.34 + 0.67
+        );
+
+        let film = 0.5 + 0.5 * cos(
+            waves * 6.2831853
+        );
+
+        return vec3f(0.40)
+            + film * 1.15;
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+
+        let res = max(
+            sunbird.resolution,
+            vec2f(1.0)
+        );
+
+        let t = sunbird.time;
+
+        let uv = pos.xy / res.y;
+        let wide = res.x / res.y;
+
+        let mouse = sunbird.mouse / res.y;
+
+        let held = clamp(
+            sunbird.mouse_down,
+            0.0,
+            1.0
+        );
+
+        // Calculate liquid field.
+
+        let field = liquidField(
+            uv,
+            t,
+            wide,
+            mouse,
+            held
+        );
+
+        // Surface boundaries.
+
+        let wax = smoothstep(
+            0.96,
+            1.08,
+            field
+        );
+
+        let inner = smoothstep(
+            1.1,
+            3.5,
+            field
+        );
+
+        // Surface normal from the field gradient.
+
+        let eps = 0.003;
+
+        let dx = (
+            liquidField(
+                uv + vec2f(eps, 0.0),
+                t,
+                wide,
+                mouse,
+                held
+            )
+            -
+            liquidField(
+                uv - vec2f(eps, 0.0),
+                t,
+                wide,
+                mouse,
+                held
+            )
+        ) / (2.0 * eps);
+
+        let dy = (
+            liquidField(
+                uv + vec2f(0.0, eps),
+                t,
+                wide,
+                mouse,
+                held
+            )
+            -
+            liquidField(
+                uv - vec2f(0.0, eps),
+                t,
+                wide,
+                mouse,
+                held
+            )
+        ) / (2.0 * eps);
+
+        let normal = normalize(
+            vec3f(
+                -dx * 0.075,
+                -dy * 0.075,
+                0.48
+            )
+        );
+
+        let view = vec3f(
+            0.0,
+            0.0,
+            1.0
+        );
+
+        let ndotv = clamp(
+            dot(normal, view),
+            0.0,
+            1.0
+        );
+
+        let reflected = reflect(
+            vec3f(0.0, 0.0, -1.0),
+            normal
+        );
+
+        // Metallic roughness.
+
+        let roughness = clamp(
+            0.075
+            + inner * 0.12
+            + (1.0 - ndotv) * 0.12,
+            0.06,
+            0.45
+        );
+
+        // Studio reflection.
+
+        let studio = environment(
+            reflected,
+            roughness,
+            t
+        );
+
+        // Holographic thin-film interference.
+
+        let filmThickness = 1.25
+            + 0.45 * sin(
+                uv.x * 0.95
+                - uv.y * 0.75
+                + t * 0.15
+            );
+
+        let rainbow = iridescence(
+            ndotv,
+            filmThickness,
+            t
+        );
+
+        // Fresnel reflections.
+
+        let fresnelBase = 1.0 - ndotv;
+
+        let fresnel = 0.18
+            + 0.82 * fresnelBase
+            * fresnelBase
+            * fresnelBase;
+
+        // Metallic surface.
+
+        let chrome = mix(
+            studio,
+            studio * rainbow,
+            0.68
+        );
+
+        // ====================================
+        //  BACKGROUND
+        // ====================================
+
+        let lowerGlass = vec3f(
+            0.025,
+            0.008,
+            0.035
+        );
+
+        let upperGlass = vec3f(
+            0.008,
+            0.012,
+            0.028
+        );
+
+        var color = mix(
+            upperGlass,
+            lowerGlass,
+            clamp(uv.y, 0.0, 1.0)
+        );
+
+        // Subtle colored atmosphere.
+
+        let halo = smoothstep(
+            0.35,
+            0.95,
+            field
+        ) * (
+            1.0 - smoothstep(
+                0.95,
+                1.35,
+                field
+            )
+        );
+
+        color += vec3f(
+            0.10,
+            0.025,
+            0.18
+        ) * halo * 0.45;
+
+        // ====================================
+        //  CHROME LIQUID
+        // ====================================
+
+        let rim = exp(
+            -square(
+                (field - 1.02) * 5.0
+            )
+        );
+
+        let metallicBody = chrome
+            * (0.36 + 0.64 * fresnel);
+
+        color = mix(
+            color,
+            metallicBody,
+            wax
+        );
+
+        // Bright reflective liquid edge.
+
+        color += rainbow
+            * vec3f(0.42, 0.53, 0.68)
+            * rim
+            * 0.30;
+
+        // Chromatic glints.
+
+        let goldHighlight = pow(
+            max(
+                dot(
+                    reflected,
+                    normalize(vec3f(0.50, 0.44, 0.75))
+                ),
+                0.0
+            ),
+            18.0
+        );
+
+        let cyanHighlight = pow(
+            max(
+                dot(
+                    reflected,
+                    normalize(vec3f(0.50, -0.30, 0.81))
+                ),
+                0.0
+            ),
+            16.0
+        );
+
+        let violetHighlight = pow(
+            max(
+                dot(
+                    reflected,
+                    normalize(vec3f(-0.55, -0.52, 0.65))
+                ),
+                0.0
+            ),
+            14.0
+        );
+
+        color += vec3f(
+            1.0,
+            0.72,
+            0.22
+        ) * goldHighlight * wax * 0.55;
+
+        color += vec3f(
+            0.25,
+            0.85,
+            1.0
+        ) * cyanHighlight * wax * 0.48;
+
+        color += vec3f(
+            0.75,
+            0.25,
+            1.0
+        ) * violetHighlight * wax * 0.38;
+
+        // Liquid curvature reflections.
+
+        let foldGlow = smoothstep(
+            0.65,
+            2.0,
+            field
+        );
+
+        color += vec3f(
+            0.45,
+            0.22,
+            0.80
+        ) * foldGlow * inner * 0.12;
+
+        // ====================================
+        //  FINAL LIGHTING
+        // ====================================
+
+        let centered = (
+            pos.xy - 0.5 * res
+        ) / res.y;
+
+        let vignette = smoothstep(
+            0.50,
+            1.35,
+            length(centered)
+        );
+
+        color *= (
+            1.0 - vignette * 0.35
+        );
+
+        color *= (
+            0.80 + 0.20 * sunbird.focused
+        );
+
+        color = max(
+            color,
+            vec3f(0.0)
+        );
+
+        color = color / (
+            vec3f(1.0) + color
+        );
+
+        color = pow(
+            clamp(
+                color,
+                vec3f(0.0),
+                vec3f(1.0)
+            ),
+            vec3f(0.88, 0.90, 0.94)
+        );
+
+        return vec4f(
+            clamp(
+                color,
+                vec3f(0.0),
+                vec3f(1.0)
+            ),
+            1.0
+        );
+    }
+}
