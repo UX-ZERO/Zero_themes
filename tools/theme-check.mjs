@@ -566,8 +566,8 @@ function checkTags(css, errors) {
   if (lines.length > 1) errors.push('give @tags once, with the tags separated by commas');
   const tags = [];
   for (const tag of parseTags(lines.join(','))) {
-    if (tag in AUTO_TAGS) errors.push(`@tags: the store adds "${tag}" itself, from the shader, so leave it out`);
-    else if (!(tag in TAGS)) errors.push(`@tags: "${tag}" is not one of the store's tags (${Object.keys(TAGS).join(', ')})`);
+    if (Object.hasOwn(AUTO_TAGS, tag)) errors.push(`@tags: the store adds "${tag}" itself, from the shader, so leave it out`);
+    else if (!Object.hasOwn(TAGS, tag)) errors.push(`@tags: "${tag}" is not one of the store's tags (${Object.keys(TAGS).join(', ')})`);
     else if (tags.includes(tag)) errors.push(`@tags: "${tag}" is given twice`);
     else tags.push(tag);
   }
