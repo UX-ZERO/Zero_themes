@@ -1,0 +1,336 @@
+/**
+ * @name JOJO - Kars
+ * @description Kars stands over a field of crystals in his ultimate form. His eyes burn red, the sun breaks out behind the mountains, the clouds twist, his aura smokes and ゴゴゴゴ rumbles on both sides.
+ * @author Ultracord
+ * @tags anime
+ * @version 1.0.0
+ * @mode dark
+ * @image jojo-kars.jpg
+ * @image masks jojo-kars-masks.png
+ * @image glow jojo-kars-glow.png
+ * @image skies jojo-kars-skies.png
+ * @image go jojo-kars-go.png
+ * @param eyes number 1 0..2 Red eyes
+ * @param sun number 1 0..2 Sun glow
+ * @param rays number 1 0..2 Sun rays
+ * @param clouds number 1 0..2 Twisting clouds
+ * @param cloud_speed number 1 0.1..3 Cloud speed
+ * @param crystals number 1 0..2 Crystal glints
+ * @param particles number 0.45 0..1 Particles
+ * @param particle_speed number 1 0.1..3 Particle speed
+ * @param aura number 1 0..2 Aura
+ * @param gogo number 1 0..1 Menacing ゴゴゴ
+ * @param gogo_color color #c45cff ゴゴゴ color
+ * @param gogo_size number 1 0.5..1.6 ゴゴゴ size
+ * @param gogo_speed number 1 0.2..3 ゴゴゴ speed
+ * @param gogo_hold number 3 0.5..15 ゴゴゴ on screen (seconds)
+ * @param gogo_pause number 3 0..30 Pause between waves (seconds)
+ * @param veil number 0.6 0..1 Dark veil
+ */
+
+:root {
+   --app-frame-background: rgb(0 0 0 / 0%);
+   --bg-tertiary: rgb(10 4 20 / 0%);
+   --bg-secondary: rgb(12 6 24 / 0%);
+   --bg-primary: rgb(14 8 28 / 0%);
+   --bg-elevated: rgb(20 10 34 / 95%);
+   --modal-background: rgb(16 8 30 / 97%);
+   --accent-color: #c45cff;
+   --text-normal: #f3ecfb;
+   --text-muted: #b9a9cc;
+   --ui-border-color: rgb(196 92 255 / 16%);
+}
+
+@shader background {
+   // The pictures: the 1920x1080 painting; `masks`, the same size, with the
+   // crystals' edges in R, the sky the clouds twist in G (fading out near the
+   // mountains and Kars), Kars in B and the clear sky the sun lights in A;
+   // `glow`, Kars blurred at the three sizes his aura reads; `skies`, the
+   // two skies blurred, G's in R and A's in G, so what happens in them fades
+   // out before their edges; `go`, the character ゴ with its fill in R, a top
+   // to bottom shade in G, its fill blurred in B and its outline in A.
+   const IMG: vec2f = vec2f(1920.0, 1080.0);
+   const ASPECT: f32 = 1920.0 / 1080.0;
+   const EYE1: vec2f = vec2f(1069.0, 243.0);
+   const EYE2: vec2f = vec2f(1108.0, 243.0);
+   const SUN: vec2f = vec2f(780.0, 812.0);
+   const RAYS: vec2f = vec2f(800.0, 760.0);
+   const VEIL: vec3f = vec3f(0.03, 0.01, 0.06);
+   // Patterns that time moves repeat every LOOP cells, so they wrap around
+   // long before f32 runs out of precision.
+   const LOOP: f32 = 256.0;
+   // sin(t * n) for a whole n repeats every 2π: the shaking ゴ use time
+   // wrapped on a multiple of it.
+   const TURNS: f32 = 402.1239;
+
+   fn wrap(x: f32) -> f32 {
+      return x - LOOP * floor(x / LOOP);
+   }
+
+   fn wrap2(p: vec2f) -> vec2f {
+      return p - LOOP * floor(p / LOOP);
+   }
+
+   // smoothstep, also with the edges the other way round.
+   fn ss(a: f32, b: f32, x: f32) -> f32 {
+      let t = clamp((x - a) / (b - a), 0.0, 1.0);
+      return t * t * (3.0 - 2.0 * t);
+   }
+
+   fn hash(start: vec2f) -> f32 {
+      var p = fract(start * vec2f(123.34, 456.21));
+      p = p + dot(p, p + 45.32);
+      return fract(p.x * p.y);
+   }
+
+   fn noise(p: vec2f) -> f32 {
+      let i = floor(p);
+      let f = fract(p);
+      let u = f * f * (3.0 - 2.0 * f);
+      return mix(
+         mix(hash(wrap2(i)), hash(wrap2(i + vec2f(1.0, 0.0))), u.x),
+         mix(hash(wrap2(i + vec2f(0.0, 1.0))), hash(wrap2(i + vec2f(1.0, 1.0))), u.x),
+         u.y,
+      );
+   }
+
+   fn fbm(start: vec2f) -> f32 {
+      var p = start;
+      var v = 0.0;
+      var a = 0.5;
+      let r = mat2x2f(0.8, -0.6, 0.6, 0.8);
+      for (var i = 0; i < 5; i++) {
+         v += a * noise(p);
+         p = r * p * 2.03 + 11.7;
+         a *= 0.5;
+      }
+      return v;
+   }
+
+   // One depth of floating particles: how much of one covers, its twinkle and
+   // its hue. Particles past `density` stay hidden.
+   fn particles(start: vec2f, scale: f32, speed: f32, t: f32, density: f32, seed: f32) -> vec3f {
+      var p = start * scale;
+      p.y += wrap(t * speed);
+      let id = wrap2(floor(p));
+      let f = fract(p) - 0.5;
+      let h = hash(id + seed);
+      let fade = clamp((density - h) / 0.05, 0.0, 1.0);
+      let hue = hash(id + seed + 9.0);
+      if (fade <= 0.0) {
+         return vec3f(0.0, 0.0, hue);
+      }
+      var at = (vec2f(hash(id + seed + 1.7), hash(id + seed + 8.3)) - 0.5) * 0.3;
+      at.x += sin(t * 0.8 + h * 30.0) * 0.1;
+      let d = length(f - at);
+      let twinkle = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * (1.2 + 2.5 * hash(id + seed + 4.0)) + h * 50.0), 3.0);
+      let r = 0.025 + 0.03 * hash(id + seed + 3.0);
+      return vec3f((ss(r, 0.0, d) + 0.3 * ss(r * 5.0, 0.0, d)) * fade, twinkle, hue);
+   }
+
+   // One painted ゴ: x its fill, y its shade, z its outline and w the dark
+   // bleed around it.
+   fn glyph(P: vec2f, c: vec2f, size: f32, ang: f32, seed: f32) -> vec4f {
+      let cs = cos(ang);
+      let sn = sin(ang);
+      var d = mat2x2f(cs, sn, -sn, cs) * (P - c);
+      // In italics, the JoJo way.
+      d.x += d.y * 0.18;
+      let q = d / size + 0.5;
+      if (any(q < vec2f(-0.05)) || any(q > vec2f(1.05))) {
+         return vec4f(0.0);
+      }
+      // Ragged watercolor edges: the character is read with a tremble.
+      let jit = vec2f(noise(q * 22.0 + seed * 7.0), noise(q * 22.0 + seed * 7.0 + 31.0)) - 0.5;
+      let g = sunbird_image_go(q + jit * 0.018);
+      let blurred = sunbird_image_go(q).b;
+      let rough = fbm(q * 10.0 + seed * 3.0) - 0.5;
+      let fill = ss(0.30, 0.70, g.r + rough * 0.35);
+      let line = ss(0.25, 0.75, g.a + rough * 0.30) * (1.0 - fill);
+      let bleed = blurred * (1.0 - fill) * 0.35;
+      return vec4f(fill, g.g + rough * 0.4, line, bleed);
+   }
+
+   @fragment
+   fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+      let res = sunbird.resolution;
+      let t = sunbird.time;
+      let screen = pos.xy / res;
+      // The painting covers the window without stretching.
+      let a = res.x / res.y;
+      let fit = select(vec2f(a / ASPECT, 1.0), vec2f(1.0, ASPECT / a), a > ASPECT);
+      let uv = 0.5 + (screen - 0.5) * fit;
+      let P = uv * IMG;
+      let p = uv * vec2f(ASPECT, 1.0);
+
+      let m = sunbird_image_masks(uv);
+      let glow = sunbird_image_glow(uv);
+      let skies = sunbird_image_skies(uv);
+
+      // The clouds twist, and the air shimmers with heat around Kars. The twist fades out on the
+      // way to the sky's edge, as stopping dead on it would squeeze a band of sky into a bright
+      // line along Kars.
+      var off = vec2f(0.0);
+      let clouds = sunbird.param.clouds;
+      let sky = m.g * ss(0.5, 1.0, skies.r);
+      if (clouds > 0.0 && sky > 0.001) {
+         let k = t * sunbird.param.cloud_speed;
+         let w = vec2f(fbm(p * 2.0 + vec2f(k * 0.05, k * 0.02)), fbm(p * 2.0 + vec2f(7.3, -k * 0.04))) - 0.5;
+         let w2 = vec2f(fbm(p * 4.5 + w * 2.0 + k * 0.03), fbm(p * 4.5 + w * 2.0 + 3.7 - k * 0.03)) - 0.5;
+         off += (w * vec2f(26.0, 14.0) + w2 * vec2f(8.0, 5.0)) * sky * clouds;
+      }
+      let aura = sunbird.param.aura;
+      if (aura > 0.0) {
+         let ring = clamp(glow.g * 2.2, 0.0, 1.0) * (1.0 - m.b);
+         let haze = vec2f(noise(P * 0.05 + vec2f(0.0, wrap(t * 3.0))), noise(P * 0.05 + vec2f(5.0, wrap(t * 3.4)))) - 0.5;
+         off += haze * 5.0 * ring * aura;
+      }
+      var col = sunbird_image(uv + off / IMG).rgb;
+
+      // The sun behind the mountains, and rays rising from it, softly cut by the horizon.
+      let sun = sunbird.param.sun;
+      let rays = sunbird.param.rays;
+      if (sun > 0.0 || rays > 0.0) {
+         let d = (P - SUN) / vec2f(330.0, 115.0);
+         let breathe = 0.82 + 0.14 * sin(t * 0.55) + 0.04 * noise(vec2f(wrap(t * 3.0), 1.0));
+         let core = exp(-dot(d, d) * 1.3);
+         let halo = exp(-dot(d * 0.45, d * 0.45));
+         col += vec3f(1.0, 0.90, 0.85) * core * 0.22 * breathe * skies.g * sun;
+         col += vec3f(1.0, 0.40, 0.55) * halo * 0.10 * breathe * skies.g * sun;
+         let rd = P - RAYS;
+         let rr = length(rd);
+         // 0 points up.
+         let ang = atan2(rd.x, -rd.y);
+         let fan = ss(1.45, 0.9, abs(ang + 0.35));
+         var streak = noise(vec2f(ang * 140.0, 3.0)) * noise(vec2f(ang * 65.0, rr * 0.006 - wrap(t * 0.9)));
+         streak = ss(0.36, 0.70, streak);
+         let span = ss(180.0, 320.0, rr) * ss(780.0, 420.0, rr);
+         col += vec3f(1.0, 0.75, 0.95) * streak * span * fan * skies.g * 0.12 * rays;
+      }
+
+      // Red eyes, with a flash now and then.
+      let eyes = sunbird.param.eyes;
+      if (eyes > 0.0) {
+         let pulse = 0.7 + 0.3 * sin(t * 1.1);
+         let flash = pow(max(sin(t * 0.37 + 1.0), 0.0), 60.0) * 2.5;
+         var e = 0.0;
+         for (var i = 0; i < 2; i++) {
+            let c = select(EYE2, EYE1, i == 0);
+            let d = (P - c) / vec2f(1.6, 1.0);
+            let r2 = dot(d, d);
+            e += exp(-r2 / 14.0) + 0.35 * exp(-r2 / 160.0) + 0.12 * exp(-r2 / 1400.0);
+         }
+         col += vec3f(1.0, 0.12, 0.18) * e * (pulse + flash) * 0.9 * eyes;
+      }
+
+      // Light sweeping over the crystals, and star sparkles on their tips.
+      let crystals = sunbird.param.crystals;
+      if (crystals > 0.0) {
+         if (m.r > 0.001) {
+            let sweep = fract((P.x * 0.7 + P.y * 0.4) / 900.0 - fract(t * 0.12));
+            let band = ss(0.0, 0.05, sweep) * ss(0.12, 0.05, sweep);
+            let tw = 0.6 + 0.4 * noise(P * 0.08 + vec2f(wrap(t * 1.5), 0.0));
+            col += vec3f(0.75, 1.0, 0.95) * m.r * (band * 1.1 + (tw - 0.6) * 0.6 + 0.08) * crystals;
+         }
+         let sid = floor(P / 22.0);
+         let sc = (sid + 0.5 + (vec2f(hash(sid + 2.0), hash(sid + 6.0)) - 0.5) * 0.6) * 22.0;
+         // The edges around the tip, a little blurred.
+         let o = 0.5 / IMG;
+         let at = sc / IMG;
+         let tip = 0.25 * (sunbird_image_masks(at + o).r + sunbird_image_masks(at - o).r
+            + sunbird_image_masks(at + vec2f(o.x, -o.y)).r + sunbird_image_masks(at + vec2f(-o.x, o.y)).r);
+         let life = pow(0.5 + 0.5 * sin(t * (0.7 + 1.2 * hash(sid + 3.0)) + hash(sid) * 60.0), 14.0);
+         let d = P - sc;
+         let star = exp(-dot(d, d) / 6.0)
+            + (exp(-abs(d.x) / 1.2) * exp(-d.y * d.y / 90.0) + exp(-abs(d.y) / 1.2) * exp(-d.x * d.x / 90.0)) * 0.6;
+         col += vec3f(0.85, 1.0, 1.0) * star * life * step(0.35, tip) * step(0.55, hash(sid + 9.0)) * 1.3 * crystals;
+      }
+
+      // Kars's aura: dark smoke rising, and a purple glow on his outline.
+      if (aura > 0.0) {
+         let wide = clamp(glow.b * 1.8, 0.0, 1.0) * (1.0 - m.b);
+         let smoke = fbm(vec2f(p.x * 7.0, p.y * 3.0 + t * 0.35) + vec2f(0.0, fbm(p * 5.0 - t * 0.1)));
+         let s = ss(0.48, 0.80, smoke) * wide;
+         col = mix(col, vec3f(0.06, 0.0, 0.10), s * 0.55 * aura);
+         let edge = clamp(glow.r * 2.0, 0.0, 1.0) * (1.0 - m.b);
+         let pulse = 0.6 + 0.4 * sin(t * 1.7);
+         col += vec3f(0.55, 0.10, 0.70) * edge * pulse * 0.25 * aura;
+      }
+
+      // Particles drifting up.
+      let amount = sunbird.param.particles;
+      if (amount > 0.0) {
+         let sp = vec2f(screen.x * a, screen.y);
+         let speed = sunbird.param.particle_speed;
+         var pc = vec3f(0.0);
+         var s = particles(sp, 30.0, 0.012 * speed, t, amount * 0.55, 1.0);
+         pc += mix(vec3f(0.75, 0.45, 1.0), vec3f(1.0, 0.5, 0.75), s.z) * s.x * s.y * 0.6;
+         s = particles(sp, 17.0, 0.020 * speed, t, amount * 0.40, 2.0);
+         pc += mix(vec3f(0.80, 0.55, 1.0), vec3f(1.0, 0.6, 0.8), s.z) * s.x * s.y * 0.8;
+         s = particles(sp, 9.0, 0.030 * speed, t, amount * 0.22, 3.0);
+         pc += mix(vec3f(0.85, 0.65, 1.0), vec3f(1.0, 0.7, 0.85), s.z) * s.x * s.y;
+         col += pc;
+      }
+
+      // ゴゴゴゴ painted into the scene, in waves: each one comes 0.4 s after
+      // the one before, stays, fades out in 0.6 s, then a pause.
+      let gogo = sunbird.param.gogo;
+      if (gogo > 0.0) {
+         let hold = sunbird.param.gogo_hold;
+         let speed = sunbird.param.gogo_speed;
+         let wave = 4.0 * 0.4 + 0.25 + hold + 0.6;
+         let period = wave / speed + max(sunbird.param.gogo_pause, 0.001);
+         let local = min((t - period * floor(t / period)) * speed, wave);
+         let tv = t - TURNS * floor(t / TURNS);
+         let color = sunbird.param.gogo_color;
+         var paper = 0.0;
+         var base = vec3f(0.0);
+         var have_paper = false;
+         for (var i = 0; i < 10; i++) {
+            let fi = f32(i);
+            let left = i < 5;
+            let j = select(fi - 5.0, fi, left);
+            var c = select(vec2f(1700.0 - j * 95.0, 170.0 + j * 150.0), vec2f(230.0 + j * 95.0, 150.0 + j * 150.0), left);
+            c += vec2f(sin(tv * 31.0 + fi * 7.0), cos(tv * 29.0 + fi * 5.0)) * 2.0;
+            var size = (150.0 + 30.0 * sin(fi * 2.3)) * sunbird.param.gogo_size;
+            size *= 1.0 + 0.05 * sin(tv * 7.0 + fi);
+            let ang = select(0.12, -0.12, left) + 0.05 * sin(fi * 1.7);
+            let lt = local - j * 0.4;
+            let shown = ss(0.0, 0.25, lt) * ss(0.25 + hold + 0.6, 0.25 + hold, lt);
+            if (shown <= 0.0) {
+               continue;
+            }
+            let pop = 1.0 + 0.25 * (1.0 - ss(0.0, 0.35, lt));
+            let g = glyph(P, c, size * pop, ang, fi);
+            if (g.x + g.z + g.w <= 0.0) {
+               continue;
+            }
+            // The grain of the painting's paper, read once.
+            if (!have_paper) {
+               have_paper = true;
+               base = sunbird_image(uv).rgb;
+               let px = 3.0 / IMG;
+               let blur = 0.25 * (sunbird_image(uv + px).rgb + sunbird_image(uv - px).rgb
+                  + sunbird_image(uv + vec2f(px.x, -px.y)).rgb + sunbird_image(uv + vec2f(-px.x, px.y)).rgb);
+               paper = dot(base - blur, vec3f(0.33));
+            }
+            let alpha = shown * gogo;
+            // Blotchy color, from pink to purple to night blue.
+            let lq = (P - c) / size;
+            let blot = fbm(lq * 3.5 + fi * 1.3);
+            var ink = mix(color * 0.95, color * vec3f(0.50, 0.40, 0.90), clamp(g.y * 0.8 + (blot - 0.5) * 1.2, 0.0, 1.0));
+            ink *= 0.80 + 0.45 * fbm(lq * 14.0 + fi);
+            ink += paper * 1.6;
+            // A little of the scene shows through, like a wash.
+            ink = mix(ink, ink * (0.6 + base * 0.9), 0.35);
+            col = mix(col, col * 0.55 + vec3f(0.04, 0.0, 0.07), g.w * alpha);
+            col = mix(col, col * 0.30 + vec3f(0.05, 0.0, 0.08) * 0.5, g.z * 0.62 * alpha);
+            col = mix(col, ink, g.x * 0.76 * alpha);
+         }
+      }
+
+      // A dark veil over the scene, so messages read well. 0 shows it as it is.
+      col = mix(col, VEIL, sunbird.param.veil);
+      return vec4f(col, 1.0);
+   }
+}
