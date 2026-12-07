@@ -26,6 +26,39 @@ export async function listThemes() {
   return names;
 }
 
+// The site's Featured order: theme names, the first shown first. `npm run featured` edits it.
+export const featuredFile = join(root, 'featured.json');
+
+/**
+ * The Featured order, keeping the names of themes in `known`, and what is wrong with the file. A
+ * theme left out comes after these, by name. Without the file, no theme is pinned.
+ */
+export async function readFeatured(known) {
+  let text;
+  try {
+    text = await readFile(featuredFile, 'utf8');
+  } catch {
+    return { names: [], errors: [] };
+  }
+  let list;
+  try {
+    list = JSON.parse(text);
+  } catch (err) {
+    return { names: [], errors: [`featured.json: ${err.message}`] };
+  }
+  if (!Array.isArray(list) || list.some((name) => typeof name !== 'string')) {
+    return { names: [], errors: ['featured.json: a list of theme names, like ["power", "ultracord"]'] };
+  }
+  const errors = [];
+  const seen = new Set();
+  for (const name of list) {
+    if (seen.has(name)) errors.push(`featured.json: ${name} is there twice`);
+    else if (!known.includes(name)) errors.push(`featured.json: there is no theme named ${name}`);
+    seen.add(name);
+  }
+  return { names: [...seen].filter((name) => known.includes(name)), errors };
+}
+
 // The store puts a theme's pictures in its file, so each one and all of them stay small.
 const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_IMAGES_BYTES = 2 * 1024 * 1024;

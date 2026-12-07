@@ -10,6 +10,7 @@
   "scripts": {
     "check": "node tools/check.mjs",
     "build": "node tools/bundle.mjs",
+    "featured": "node tools/featured.mjs",
     "all": "npm run check && npm run build"
   }
 }

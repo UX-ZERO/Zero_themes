@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { bakeParams } from './theme-check.mjs';
-import { inspectTheme, listThemes, root } from './themes.mjs';
+import { inspectTheme, listThemes, readFeatured, root } from './themes.mjs';
 
 const ASSETS = 'https://assets.ultracord.dev/';
 // The deploy workflow uploads each theme version here, where GitHub counts the downloads.
@@ -96,7 +96,13 @@ async function pictures(name, theme) {
 const themesOut = join(dist, 'themes');
 await mkdir(themesOut, { recursive: true });
 const themeIndex = [];
-for (const name of await listThemes()) {
+const names = await listThemes();
+const featured = await readFeatured(names);
+if (featured.errors.length) {
+  console.error(`${featured.errors.join('\n')}\nrun "npm run check" first`);
+  process.exit(1);
+}
+for (const name of names) {
   const theme = await inspectTheme(name);
   if (theme.errors.length) {
     console.error(`theme ${name}: run "npm run check" first\n  ${theme.errors.join('\n  ')}`);
@@ -123,6 +129,8 @@ for (const name of await listThemes()) {
     url: `${ASSETS}themes/${theme.file}`,
     ...(soon ? { comingSoon: true } : { download: `${RELEASE}${name}-${version}.theme.css` }),
     ...(needsUpdate ? { needsUpdate: true } : {}),
+    // Its place in the site's Featured order, 1 first, when featured.json pins it.
+    ...(featured.names.includes(name) ? { featured: featured.names.indexOf(name) + 1 } : {}),
     // The broad colors and the other tokens it sets, in its dark look (its light one with
     // `@mode light`). A theme that follows Discord's mode has its light look too.
     ...(theme.mode ? { mode: theme.mode } : {}),

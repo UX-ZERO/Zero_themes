@@ -2,11 +2,16 @@
 // in the job summary, so a reviewer sees it on the PR.
 // These checks are a first filter: a human still reads every line before a merge.
 import { appendFile } from 'node:fs/promises';
-import { inspectTheme, listThemes } from './themes.mjs';
+import { inspectTheme, listThemes, readFeatured } from './themes.mjs';
 
 const themes = await Promise.all((await listThemes()).map((name) => inspectTheme(name)));
 let failed = false;
 const rows = [];
+
+const featured = await readFeatured(themes.map((theme) => theme.name));
+console.log(`${featured.errors.length ? 'FAIL' : 'ok  '} featured ${featured.names.length} pinned, the others by name`);
+for (const error of featured.errors) console.log(`     - ${error}`);
+failed ||= featured.errors.length > 0;
 
 for (const theme of themes) {
   const status = theme.errors.length ? 'FAIL' : 'ok';
