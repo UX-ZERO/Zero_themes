@@ -2,7 +2,7 @@
  * @name Skyrim - Nuit
  * @description A snowy valley at night under a drifting nebula, with a windmill that turns and candles in the windows. Snow falls while you type, the mountains flash when you're pinged and the nebula pulses on a DM.
  * @author Ultracord
- * @version 1.0.0
+ * @version 1.1.0
  * @mode dark
  * @image skyrim-nuit.jpg
  * @image mask skyrim-nuit-mask.png
@@ -20,18 +20,18 @@
  * @param wind number 0.25 -1.5..1.5 Wind
  * @param ridge select ping|always|off Light behind the mountains
  * @param ridge_color color #9fd8ff Mountain light color
- * @param ridge_pulse number 0.7 0.05..3 Mountain light pulse
  * @param ridge_power number 1.2 0.1..3 Mountain light strength
  * @param glow select dm|always|off Glowing nebula
  * @param glow_color color #c98cff Nebula glow color
  * @param glow_power number 1 0.1..3 Nebula glow strength
+ * @param veil number 0.65 0..1 Dark veil
  */
 
 :root {
    --app-frame-background: rgb(0 0 0 / 0%);
-   --bg-tertiary: rgb(6 6 16 / 22%);
-   --bg-secondary: rgb(8 8 20 / 15%);
-   --bg-primary: rgb(10 10 24 / 9%);
+   --bg-tertiary: rgb(6 6 16 / 0%);
+   --bg-secondary: rgb(8 8 20 / 0%);
+   --bg-primary: rgb(10 10 24 / 0%);
    --bg-elevated: rgb(18 16 34 / 95%);
    --modal-background: rgb(14 12 28 / 97%);
    --accent-color: #a98bff;
@@ -49,6 +49,7 @@
    const ASPECT: f32 = 2560.0 / 1440.0;
    // What the original lets you tune but there's no room left to expose.
    const TWINKLE_SPEED: f32 = 0.75;
+   const RIDGE_PULSE: f32 = 0.7;
    const CANDLE_SPEED: f32 = 0.85;
    const GLOW_SPEED: f32 = 0.7;
    // Snowflakes repeat every SNOW_LOOP cells, so their fall wraps around
@@ -281,7 +282,7 @@
          let edge = lights.g;
          let e2 = edge * edge;
          let crest = e2 * e2 * e2 * edge;
-         let pulse_speed = sunbird.param.ridge_pulse;
+         let pulse_speed = RIDGE_PULSE;
          let wave = 0.5 + 0.5 * cos(select(t, sunbird.mention, on_ping) * pulse_speed * 6.2831);
          let low = select(0.15, 0.0, on_ping);
          let run = 0.45 + 0.55 * noise(vec2f(uv.x * 7.0 - t * pulse_speed * 1.5, 4.0));
@@ -314,6 +315,8 @@
          col += vec3f(0.85, 0.88, 1.0) * flakes * smoothstep(0.0, 0.1, snow);
       }
 
+      // A dark veil over it all, so messages read well. 0 shows the scene as it is.
+      col = mix(col, vec3f(0.03, 0.03, 0.08), sunbird.param.veil);
       return vec4f(col, 1.0);
    }
 }

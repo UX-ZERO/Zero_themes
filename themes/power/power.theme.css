@@ -2,7 +2,7 @@
  * @name Power
  * @description Pudi's Power shader from Shadertoy, ported to Sunbird: a grinning portrait in red, purple and acid green, drawn live behind Discord.
  * @author Ultracord
- * @version 1.0.1
+ * @version 1.1.0
  * @mode dark
  * @source https://www.shadertoy.com/view/cljGR3
  * @license CC BY-NC-SA 3.0, Copyright (c) Pudi
@@ -14,6 +14,7 @@
  * @param hair color #440032 Hair
  * @param hair_shadow color #1c003e Hair shadow
  * @param vignette switch on Vignette
+ * @param veil number 0.75 0..1 Dark veil
  */
 
 /* Shader: "Power" by Pudi, on Shadertoy: https://www.shadertoy.com/view/cljGR3
@@ -26,9 +27,9 @@
    non-commercial, keep this credit, share changes under the same terms. */
 :root {
    --app-frame-background: rgb(0 0 0 / 0%);
-   --bg-tertiary: rgb(12 3 9 / 30%);
-   --bg-secondary: rgb(16 4 12 / 22%);
-   --bg-primary: rgb(18 5 14 / 16%);
+   --bg-tertiary: rgb(12 3 9 / 0%);
+   --bg-secondary: rgb(16 4 12 / 0%);
+   --bg-primary: rgb(18 5 14 / 0%);
    --bg-elevated: rgb(28 8 20 / 95%);
    --modal-background: rgb(22 6 16 / 97%);
    --accent-color: #b3ec0f;
@@ -865,6 +866,8 @@
       col *= select(1.0, vignette, sunbird.param.vignette > 0.5);
 
       col += noise(uv * 500.0) * 0.015 * ss(-1.47, 0.58, uv.y);
+      // A dark veil over it all, so messages read well. 0 shows the portrait as it is.
+      col = mix(col, vec3f(0.06, 0.016, 0.05), sunbird.param.veil);
       return vec4f(col, 1.0);
    }
 }
