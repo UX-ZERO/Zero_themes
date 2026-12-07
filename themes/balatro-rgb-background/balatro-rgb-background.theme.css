@@ -1,0 +1,330 @@
+/**
+ * @name Balatro - RGB Background
+ * @description Animated Balatro psychedelic background with slowly shifting RGB colors, swirling paint and the game's signature big pixels.
+ * @author Toxin.Zero, Ultracord
+ * @version 1.1.0
+ * @mode dark
+ * @source https://www.shadertoy.com/view/XXtBRr
+ * @license CC BY-NC-SA 3.0, Copyright (c) xxidbr9, from LocalThunk's Balatro
+ */
+
+/*
+ * Original shader: "Balatro" by xxidbr9.
+ * https://www.shadertoy.com/view/XXtBRr
+ *
+ * Based on the background of Balatro by LocalThunk.
+ * https://www.playbalatro.com
+ *
+ * Original license:
+ * Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported.
+ *
+ * Ported from GLSL to WGSL for Sunbird.
+ * RGB color cycling and modifications by Toxin.Zero.
+ */
+
+:root {
+
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    /* Dark translucent surfaces */
+
+    --bg-tertiary: rgb(8 12 16 / 12%);
+    --bg-secondary: rgb(12 17 21 / 10%);
+    --bg-primary: rgb(15 21 24 / 8%);
+
+    --bg-elevated: rgb(15 21 24 / 95%);
+    --modal-background: rgb(10 15 19 / 97%);
+
+    /* RGB accent */
+
+    --accent-color: #fe5fbd;
+
+    --text-normal: #ffffff;
+    --text-muted: #c4d2d6;
+
+    --ui-border-color: rgb(254 95 189 / 20%);
+}
+
+@shader background {
+
+    /*
+     * Rotates RGB colors around the luminance axis.
+     *
+     * Unlike abruptly changing individual colors,
+     * this produces continuous spectrum transitions.
+     */
+
+    fn hue_rotate(
+        color: vec3f,
+        angle: f32
+    ) -> vec3f {
+
+        let c = cos(angle);
+        let s = sin(angle);
+
+        // Red channel.
+        let r =
+            (0.299 + 0.701 * c + 0.168 * s) * color.r
+            +
+            (0.587 - 0.587 * c + 0.330 * s) * color.g
+            +
+            (0.114 - 0.114 * c - 0.497 * s) * color.b;
+
+        // Green channel.
+        let g =
+            (0.299 - 0.299 * c - 0.328 * s) * color.r
+            +
+            (0.587 + 0.413 * c + 0.035 * s) * color.g
+            +
+            (0.114 - 0.114 * c + 0.292 * s) * color.b;
+
+        // Blue channel.
+        let b =
+            (0.299 - 0.300 * c + 1.250 * s) * color.r
+            +
+            (0.587 - 0.588 * c - 1.050 * s) * color.g
+            +
+            (0.114 + 0.886 * c - 0.203 * s) * color.b;
+
+        return vec3f(r, g, b);
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+
+        let res = sunbird.resolution;
+        let diagonal = length(res);
+
+        let t = sunbird.time;
+
+        // Shadertoy counts Y from the bottom.
+
+        let screen = vec2f(
+            pos.x,
+            res.y - pos.y
+        );
+
+        // Original large pixel effect.
+
+        let pixel = diagonal / (f32(745));
+
+        var uv = (
+            floor(screen / pixel) * pixel
+            - 0.5 * res
+        ) / diagonal;
+
+        let uv_len = length(uv);
+
+        let swirl = f32(0.25);
+
+        let angle =
+            atan2(uv.y, uv.x)
+            + 301.8
+            + 0.2 * (f32(0)) * t
+            - 20.0 * (
+                swirl * uv_len
+                + 1.0 - swirl
+            );
+
+        uv = uv_len * vec2f(
+            cos(angle),
+            sin(angle)
+        );
+
+
+        uv *= 30.0;
+
+        let drift = t * 7.0;
+
+        var uv2 = vec2f(
+            uv.x + uv.y
+        );
+
+        // Original five-step psychedelic distortion.
+
+        for (var i = 0; i < 5; i++) {
+
+            uv2 += vec2f(
+                sin(max(uv.x, uv.y))
+            ) + uv;
+
+            uv += 0.5 * vec2f(
+                cos(
+                    5.1123314
+                    + 0.353 * uv2.y
+                    + drift * 0.131121
+                ),
+
+                sin(
+                    uv2.x
+                    - 0.113 * drift
+                )
+            );
+
+            uv -= vec2f(
+                cos(uv.x + uv.y)
+                -
+                sin(uv.x * 0.711 - uv.y)
+            );
+        }
+
+        let contrast = f32(3.5);
+
+        let contrast_mod =
+            0.25 * contrast
+            + 0.5 * swirl
+            + 1.2;
+
+        let paint = min(
+            2.0,
+            max(
+                0.0,
+                length(uv) * 0.035 * contrast_mod
+            )
+        );
+
+        let c1 = max(
+            0.0,
+            1.0 - contrast_mod * abs(1.0 - paint)
+        );
+
+        let c2 = max(
+            0.0,
+            1.0 - contrast_mod * abs(paint)
+        );
+
+        let c3 = 1.0 - min(
+            1.0,
+            c1 + c2
+        );
+
+        let lighting = f32(0.4);
+
+        let light =
+            (lighting - 0.2)
+            * max(c1 * 5.0 - 4.0, 0.0)
+            +
+            lighting
+            * max(c2 * 5.0 - 4.0, 0.0);
+
+        let main_paint = vec3f(
+            0.870588,
+            0.266667,
+            0.231373
+        );
+
+        let second_paint = vec3f(
+            0.0,
+            0.419608,
+            0.705882
+        );
+
+        let dark_paint = vec3f(
+            0.086275,
+            0.137255,
+            0.145098
+        );
+
+        /*
+         * Hue rotation speed:
+         *
+         * 0.05 = extremely slow
+         * 0.08 = slow
+         * 0.12 = medium
+         * 0.20 = fast
+         *
+         * Current setting:
+         * One complete RGB color cycle takes
+         * approximately 78.5 seconds.
+         */
+
+        let rgb_speed = f32(0.08);
+
+        let rgb_phase = t * rgb_speed;
+
+        // Add subtle spatial variation so the
+        // whole background doesn't change color
+        // at exactly the same rate.
+
+        let spatial_phase =
+            uv_len * 0.10;
+
+        let hue = rgb_phase
+            + spatial_phase;
+
+        // Smoothly rotate the original colors.
+
+        let rgb_main = hue_rotate(
+            main_paint,
+            hue
+        );
+
+        let rgb_secondary = hue_rotate(
+            second_paint,
+            hue
+        );
+
+        let rgb_dark = hue_rotate(
+            dark_paint,
+            hue
+        );
+
+        // Mix all three dynamically changing colors.
+
+        let mixed =
+            rgb_main * c1
+            +
+            rgb_secondary * c2
+            +
+            rgb_dark * c3;
+
+        // Original Balatro lighting formula.
+
+        var color =
+            (0.3 / contrast) * rgb_main
+            +
+            (1.0 - 0.3 / contrast) * mixed
+            +
+            vec3f(light);
+
+        // Gradually enhance the color intensity
+        // without introducing flashing effects.
+
+        let saturationPulse =
+            1.0 + 0.08 * sin(
+                t * 0.12
+            );
+
+        color *= saturationPulse;
+
+        // Prevent out-of-range color values.
+
+        color = clamp(
+            color,
+            vec3f(0.0),
+            vec3f(1.0)
+        );
+
+        // Preserve the dark appearance and keep
+        // messages easy to read.
+
+        let dark_veil = vec3f(
+            0.03,
+            0.05,
+            0.055
+        );
+
+        color = mix(
+            color,
+            dark_veil,
+            f32(0.35)
+        );
+
+        return vec4f(
+            color,
+            1.0
+        );
+    }
+}
