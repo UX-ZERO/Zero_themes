@@ -2,11 +2,11 @@
  * @name Power
  * @description Pudi's Power shader from Shadertoy, ported to Sunbird: a grinning portrait in red, purple and acid green, drawn live behind Discord.
  * @author Ultracord
- * @version 1.0.0
+ * @version 1.0.1
  * @mode dark
  * @source https://www.shadertoy.com/view/cljGR3
  * @license CC BY-NC-SA 3.0, Copyright (c) Pudi
- * @param speed number 1 0..3 Speed
+ * @param speed number 0.18 0..3 Speed
  * @param shake number 0.3 0..1 Shake
  * @param backdrop color #b3ec0f Background
  * @param blood color #b3ec0f Blood
