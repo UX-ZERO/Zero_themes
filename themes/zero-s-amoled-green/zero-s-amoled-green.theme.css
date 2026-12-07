@@ -1,0 +1,100 @@
+/**
+ * @name Zero's Amoled Green
+ * @description Pure AMOLED black theme with the original phosphor green palette
+ * @author toxin.zero
+ * @tags retro, minimal
+ * @version 1.2.3
+ * @mode dark
+ */
+
+:root {
+    /* ========================================
+       COLOR PALETTE
+       ======================================== */
+
+    --bg-tertiary: #000000;
+    --bg-secondary: #030904;
+    --bg-primary: #000000;
+    --bg-elevated: #08120a;
+
+    --accent-color: #00ff41;
+
+    --text-normal: #faeeee;
+    --text-muted: #4a8c5c;
+
+    --ui-border-color: #0f2e17;
+
+    /* ========================================
+       BACKGROUND SURFACES
+       ======================================== */
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #020603;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    /* Original translucent green highlights */
+    --background-modifier-hover: rgba(0, 255, 65, 0.08);
+    --background-modifier-active: rgba(0, 255, 65, 0.14);
+    --background-modifier-selected: rgba(0, 255, 65, 0.18);
+    --background-modifier-accent: var(--ui-border-color);
+
+    /* ========================================
+       TEXT
+       ======================================== */
+
+    --header-primary: #ffffff;
+    --header-secondary: #8bc99b;
+
+    --text-link: var(--accent-color);
+
+    --channels-default: var(--text-muted);
+    --channel-icon: var(--text-muted);
+
+    --interactive-normal: #9ed4ac;
+    --interactive-hover: #faeeee;
+    --interactive-active: var(--accent-color);
+    --interactive-muted: #264d30;
+
+    /* ========================================
+       BUTTONS
+       ======================================== */
+
+    --button-filled-brand-background: #00cc34;
+    --button-filled-brand-background-hover: #00ff41;
+    --button-filled-brand-background-active: #009927;
+    --button-filled-brand-text: #000000;
+
+    --control-primary-background-default: #00cc34;
+    --control-primary-background-hover: #00ff41;
+    --control-primary-background-active: #009927;
+    --control-primary-text-default: #000000;
+
+    /* ========================================
+       INPUTS AND CHAT
+       ======================================== */
+
+    --channeltextarea-background: #050d07;
+    --input-background: #050d07;
+
+    /* ========================================
+       SCROLLBARS
+       ======================================== */
+
+    --scrollbar-thin-thumb: #0f2e17;
+    --scrollbar-thin-track: transparent;
+
+    --scrollbar-auto-thumb: #0f2e17;
+    --scrollbar-auto-track: #000000;
+
+    /* ========================================
+       DISCORD BRAND COLORS
+       ======================================== */
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #00cc34;
+    --brand-experiment-600: #009927;
+}
