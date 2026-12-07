@@ -1,0 +1,89 @@
+/**
+ * @name Balatro - Background
+ * @description The swirling paint from behind Balatro's table, in red, blue and dark teal, with the game's big pixels.
+ * @author Ultracord
+ * @tags games, abstract
+ * @version 1.0.0
+ * @mode dark
+ * @source https://www.shadertoy.com/view/XXtBRr
+ * @license CC BY-NC-SA 3.0, Copyright (c) xxidbr9, from LocalThunk's Balatro
+ * @param speed number 1 0..3 Speed
+ * @param spin number 0 -3..3 Spin
+ * @param swirl number 0.25 0..1 Swirl
+ * @param contrast number 3.5 1..6 Contrast
+ * @param lighting number 0.4 0..1 Lighting
+ * @param pixels number 745 150..2000 Pixel detail
+ * @param paint_1 color #de443b Main paint
+ * @param paint_2 color #006bb4 Second paint
+ * @param paint_3 color #162325 Dark paint
+ * @param veil number 0.35 0..1 Dark veil
+ */
+
+/* Shader: "Balatro" by xxidbr9, on Shadertoy: https://www.shadertoy.com/view/XXtBRr
+   From the background of Balatro by LocalThunk: https://www.playbalatro.com
+   License Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported License.
+
+   Ported from GLSL to WGSL for a Sunbird theme. The port stays under the same license:
+   non-commercial, keep this credit, share changes under the same terms. */
+:root {
+   --app-frame-background: rgb(0 0 0 / 0%);
+   --bg-tertiary: rgb(14 22 24 / 0%);
+   --bg-secondary: rgb(18 28 30 / 0%);
+   --bg-primary: rgb(22 35 37 / 0%);
+   --bg-elevated: rgb(22 35 37 / 95%);
+   --modal-background: rgb(18 28 30 / 97%);
+   --accent-color: #fe5f55;
+   --text-normal: #ffffff;
+   --text-muted: #c4d2d6;
+   --ui-border-color: rgb(254 95 85 / 18%);
+}
+
+@shader background {
+   @fragment
+   fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+      let res = sunbird.resolution;
+      let diagonal = length(res);
+      let t = sunbird.time * sunbird.param.speed;
+      // Shadertoy counts y from the bottom.
+      let screen = vec2f(pos.x, res.y - pos.y);
+
+      // Big square pixels, as in the game.
+      let pixel = diagonal / sunbird.param.pixels;
+      var uv = (floor(screen / pixel) * pixel - 0.5 * res) / diagonal;
+      let uv_len = length(uv);
+
+      // The swirl: the farther from the middle, the more it turns. Spin turns it all.
+      let swirl = sunbird.param.swirl;
+      let angle = atan2(uv.y, uv.x) + 301.8 + 0.2 * sunbird.param.spin * t
+         - 20.0 * (swirl * uv_len + 1.0 - swirl);
+      uv = uv_len * vec2f(cos(angle), sin(angle));
+
+      // The paint, folded over itself a few times.
+      uv *= 30.0;
+      let drift = t * 7.0;
+      var uv2 = vec2f(uv.x + uv.y);
+      for (var i = 0; i < 5; i++) {
+         uv2 += vec2f(sin(max(uv.x, uv.y))) + uv;
+         uv += 0.5 * vec2f(cos(5.1123314 + 0.353 * uv2.y + drift * 0.131121), sin(uv2.x - 0.113 * drift));
+         uv -= vec2f(cos(uv.x + uv.y) - sin(uv.x * 0.711 - uv.y));
+      }
+
+      // How far it went picks the paint: the main one, the second one or the dark one.
+      let contrast = sunbird.param.contrast;
+      let contrast_mod = 0.25 * contrast + 0.5 * swirl + 1.2;
+      let paint = min(2.0, max(0.0, length(uv) * 0.035 * contrast_mod));
+      let c1 = max(0.0, 1.0 - contrast_mod * abs(1.0 - paint));
+      let c2 = max(0.0, 1.0 - contrast_mod * abs(paint));
+      let c3 = 1.0 - min(1.0, c1 + c2);
+      let lighting = sunbird.param.lighting;
+      let light = (lighting - 0.2) * max(c1 * 5.0 - 4.0, 0.0) + lighting * max(c2 * 5.0 - 4.0, 0.0);
+      let main_paint = sunbird.param.paint_1;
+      let mixed = main_paint * c1 + sunbird.param.paint_2 * c2 + sunbird.param.paint_3 * c3;
+      var color = (0.3 / contrast) * main_paint + (1.0 - 0.3 / contrast) * mixed + vec3f(light);
+      color = clamp(color, vec3f(0.0), vec3f(1.0));
+
+      // A dark veil over it all, so messages read well. 0 shows the paint as it is.
+      color = mix(color, vec3f(0.03, 0.05, 0.055), sunbird.param.veil);
+      return vec4f(color, 1.0);
+   }
+}
