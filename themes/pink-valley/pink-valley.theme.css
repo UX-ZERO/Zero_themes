@@ -1,0 +1,134 @@
+/**
+ * @name Pink Valley
+ * @description A soft pastel pink theme with blush surfaces and rose accents, kawaii theme.
+ * @author toxin.zero
+ * @tags minimal, pastel
+ * @version 1.0.0
+ * @mode light
+ */
+
+:root {
+    /* ========================================
+       MAIN PALETTE
+       ======================================== */
+
+    --bg-tertiary: #f7dfe8;
+    --bg-secondary: #fcecf2;
+    --bg-primary: #fff7fa;
+    --bg-elevated: #fffafd;
+
+    --accent-color: #d65b91;
+
+    --text-normal: #4a2938;
+    --text-muted: #8b5a70;
+
+    --ui-border-color: #edc4d5;
+
+    /* ========================================
+       BACKGROUND SURFACES
+       ======================================== */
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #f9e5ed;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    /* Soft rose interaction highlights */
+    --background-modifier-hover: rgba(214, 91, 145, 0.08);
+    --background-modifier-active: rgba(214, 91, 145, 0.14);
+    --background-modifier-selected: rgba(214, 91, 145, 0.18);
+    --background-modifier-accent: var(--ui-border-color);
+
+    /* Explicit light surface hierarchy */
+    --background-surface-high: #fffafd;
+    --background-surface-higher: #ffffff;
+    --background-surface-highest: #ffffff;
+
+    --background-base-lowest: #f7dfe8;
+    --background-base-lower: #fcecf2;
+    --background-base-low: #fff7fa;
+
+    /* ========================================
+       TEXT
+       ======================================== */
+
+    --header-primary: #4a2938;
+    --header-secondary: #8b5a70;
+
+    --text-link: var(--accent-color);
+
+    --channels-default: #8b5a70;
+    --channel-icon: #a8758b;
+
+    --interactive-normal: #805368;
+    --interactive-hover: #4a2938;
+    --interactive-active: var(--accent-color);
+    --interactive-muted: #c9a8b7;
+
+    /* ========================================
+       BUTTONS
+       ======================================== */
+
+    --button-filled-brand-background: #d65b91;
+    --button-filled-brand-background-hover: #e16d9f;
+    --button-filled-brand-background-active: #c8477f;
+    --button-filled-brand-text: #40182b;
+
+    --control-primary-background-default: #d65b91;
+    --control-primary-background-hover: #e16d9f;
+    --control-primary-background-active: #c8477f;
+    --control-primary-text-default: #40182b;
+
+    /* ========================================
+       INPUTS AND CHAT
+       ======================================== */
+
+    --channeltextarea-background: #fffafd;
+    --input-background: #fffafd;
+    --input-background-default: #fffafd;
+    --input-border-default: #edc4d5;
+
+    /* ========================================
+       BORDERS
+       ======================================== */
+
+    --border-subtle: #f2d5e1;
+    --border-normal: #edc4d5;
+    --border-strong: #dca7bd;
+
+    /* ========================================
+       CARDS AND MODALS
+       ======================================== */
+
+    --card-background-default: #fff0f5;
+    --card-primary-bg: #fff0f5;
+    --card-secondary-bg: #fcecf2;
+
+    --modal-background: #fffafd;
+    --modal-footer-background: #fcecf2;
+
+    /* ========================================
+       SCROLLBARS
+       ======================================== */
+
+    --scrollbar-thin-thumb: #e3b5c8;
+    --scrollbar-thin-track: transparent;
+
+    --scrollbar-auto-thumb: #e3b5c8;
+    --scrollbar-auto-track: #fff7fa;
+
+    /* ========================================
+       BRAND COLORS
+       ======================================== */
+
+    --brand-experiment: #d65b91;
+    --brand-experiment-560: #e16d9f;
+    --brand-experiment-600: #c8477f;
+
+    --text-brand: #d65b91;
+    --icon-brand: #d65b91;
+    --focus-primary: #d65b91;
+}
