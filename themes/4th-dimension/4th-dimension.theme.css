@@ -1,0 +1,265 @@
+/**
+ * @name 4th Dimension
+ * @description Animated 4th-dimension fractal shader with slowly shifting RGB colors.
+ * @author Toxin.Zero
+ * @version 1.0.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    /* Translucent dark surfaces so chat & UI remain legible */
+    --bg-tertiary: rgb(6 9 14 / 18%);
+    --bg-secondary: rgb(8 12 18 / 14%);
+    --bg-primary: rgb(10 14 20 / 10%);
+
+    --bg-elevated: rgb(10 14 20 / 95%);
+    --modal-background: rgb(8 11 16 / 97%);
+
+    /* Accent & text */
+    --accent-color: #7ab8ff;
+    --text-normal: #ffffff;
+    --text-muted: #c4d2d6;
+
+    --ui-border-color: rgb(122 184 255 / 22%);
+}
+
+@shader background {
+    fn hue_rotate(
+        color: vec3f,
+        angle: f32
+    ) -> vec3f {
+        let c = cos(angle);
+        let s = sin(angle);
+
+        let r =
+            (0.299 + 0.701 * c + 0.168 * s) * color.r
+            + (0.587 - 0.587 * c + 0.330 * s) * color.g
+            + (0.114 - 0.114 * c - 0.497 * s) * color.b;
+
+        let g =
+            (0.299 - 0.299 * c - 0.328 * s) * color.r
+            + (0.587 + 0.413 * c + 0.035 * s) * color.g
+            + (0.114 - 0.114 * c + 0.292 * s) * color.b;
+
+        let b =
+            (0.299 - 0.300 * c + 1.250 * s) * color.r
+            + (0.587 - 0.588 * c - 1.050 * s) * color.g
+            + (0.114 + 0.886 * c - 0.203 * s) * color.b;
+
+        return vec3f(r, g, b);
+    }
+
+    fn env_light(
+        n: vec3f,
+        l: vec3f,
+        c: vec3f
+    ) -> vec3f {
+        let grad = mix(
+            vec3f(0.04, 0.05, 0.09),
+            vec3f(0.35, 0.50, 0.80),
+            smoothstep(-0.4, 0.9, n.y)
+        );
+        let spec = c * pow(max(dot(n, l), 0.0), 24.0) * 3.5;
+        return grad + spec;
+    }
+
+    fn wrap_mod(
+        x: vec3f,
+        y: f32
+    ) -> vec3f {
+        return x - y * floor(x / y);
+    }
+
+    fn fold_mod(
+        x: vec3f,
+        y: f32
+    ) -> vec3f {
+        return x - y * floor(x / y);
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+        let res = sunbird.resolution;
+        let iTime = sunbird.time;
+
+        // Shadertoy uses bottom-up coordinates with fragCoord = pos.xy
+        let fragCoord = vec2f(pos.x, res.y - pos.y);
+
+        let d = normalize(vec3f(0.5 - fragCoord / res.x, 0.5));
+        var q = vec3f(0.0, 0.0, -1.0);
+        let L = normalize(vec3f(0.557, 0.658, -0.506));
+        let C = vec3f(1.0, 0.78, 0.52);
+
+        var p = vec3f(0.0);
+        var h = vec3f(0.0);
+        var n = vec3f(0.0);
+        var k = vec3f(0.0);
+        var E = vec3f(0.0);
+
+        var g: f32 = 0.0;
+        var v: f32 = 0.0;
+        var e: f32 = 0.0;
+        var R: f32 = 0.0;
+        var f: f32 = 0.0;
+        var j: f32 = 0.0;
+        var s: f32 = 0.0;
+        var stp: f32 = 0.0;
+        var t: f32 = 0.04;
+
+        // 2x2 rotation matrix: mat2(-.41615, .9093, -.9093, -.41615)
+        // WGSL mat2x2<f32> is column-major: col0 = (-0.41615, -0.9093), col1 = (0.9093, -0.41615)
+        let rot_zy = mat2x2<f32>(
+            vec2f(-0.41615, -0.9093),
+            vec2f(0.9093, -0.41615)
+        );
+
+        var broke_early = false;
+
+        for (var idx: i32 = 0; idx < 152; idx++) {
+            let i = f32(idx);
+
+            if (i == 120.0) {
+                if (s < 1.0) {
+                    n = d;
+                    broke_early = true;
+                    break;
+                } else {
+                    q = h;
+                }
+            }
+
+            if (i == 124.0) {
+                let nd = dot(n, d);
+                let sign_nd = select(-1.0, 1.0, nd > 0.0) * select(1.0, 0.0, nd == 0.0);
+                n = normalize(n) * (-sign_nd);
+                q += n * 0.012;
+
+                let G = pow(clamp(g, 0.12, 1.0), 1.3);
+                let F = 0.68 * (1.0 - pow(1.0 + dot(n, d), 5.0));
+                let A = vec3f(0.8, 0.78, 0.75);
+
+                let S = (
+                    A * C * max(dot(n, L), 0.0) * 1.4 * G
+                    + C * pow(max(dot(reflect(d, n), L), 0.0), 40.0) * 1.5
+                ) * F;
+
+                let B = A * (env_light(n, L, C) * 0.5 + vec3f(0.1, 0.12, 0.18)) * G * G * F + S * 0.2;
+
+                let u0 = min(
+                    (floor(pow(1.0 - exp(-2.4 * B), vec3f(0.9)) * 255.0 + 0.5) + 0.498) / 255.0,
+                    vec3f(0.999999)
+                );
+
+                let u1 = (-log(1.0 - pow(u0, vec3f(1.0 / 0.9))) / 2.4 - B) / max(S, vec3f(1e-20));
+                stp = min(u1.x, min(u1.y, u1.z)) / 0.8;
+
+                if (stp >= 1.0) {
+                    s = 1.0;
+                    t = 1.0;
+                    broke_early = true;
+                    break;
+                }
+            }
+
+            if (i < 120.0) {
+                p = q;
+            } else if (i < 124.0) {
+                let angles = vec3f(1.57 * i + 0.8, 1.57 * i + 2.34, 3.14 * i + 3.14);
+                let c_vec = cos(angles);
+                k = vec3f(
+                    select(0.0, select(-1.0, 1.0, c_vec.x > 0.0), c_vec.x != 0.0),
+                    select(0.0, select(-1.0, 1.0, c_vec.y > 0.0), c_vec.y != 0.0),
+                    select(0.0, select(-1.0, 1.0, c_vec.z > 0.0), c_vec.z != 0.0)
+                ) * 0.025;
+                p = q + k;
+            } else {
+                p = q + L * t;
+            }
+
+            v = 2.0;
+
+            let rotated_zy = rot_zy * vec2f(p.z, p.y);
+            p.z = rotated_zy.x;
+            p.y = rotated_zy.y;
+
+            R = length(vec2f(p.x, p.z));
+            let safe_R = max(R, 1e-6);
+
+            p = wrap_mod(
+                vec3f(
+                    log(safe_R) - iTime,
+                    p.y / safe_R + R * 3.0,
+                    atan2(p.x, p.z) * v - iTime
+                ) / 0.9,
+                v
+            ) - vec3f(1.0);
+
+            for (var m: i32 = 0; m < 9; m++) {
+                let d2 = max(dot(p, p), 1e-8);
+                e = 1.6 / d2;
+                v *= e;
+                p = fold_mod(p * e + vec3f(1.0), 2.0) - vec3f(1.0);
+            }
+
+            f = length(vec2f(p.x, p.y)) / max(v, 1e-8);
+            j = f * R;
+
+            if (i < 120.0) {
+                g += 0.01 / exp(min(f * 300.0, 80.0));
+                if (s < 1.0 && j < 0.002) {
+                    s = 1.0;
+                    h = q;
+                }
+                q += d * j * 0.7;
+                if (s > 0.0 && g >= 1.0) {
+                    // Jump cleanly to pass i == 120 on the next iteration
+                    let target_idx = 120;
+                    if (idx < target_idx) {
+                        // In WGSL for-loops, idx advances by 1 each step; break early if needed
+                    }
+                }
+            } else if (i < 124.0) {
+                n += k * j;
+            } else {
+                s = min(s, 5.0 * j / max(t, 1e-6));
+                t += clamp(j * 0.8, 0.01, 0.25);
+                if (s <= stp) {
+                    broke_early = true;
+                    break;
+                }
+            }
+        }
+
+        _ = broke_early;
+
+        E = env_light(n, L, C);
+        s = 0.2 + 0.8 * s;
+        g = pow(clamp(g, 0.12, 1.0), 1.3);
+
+        if (t > 0.04) {
+            q = (
+                vec3f(0.8, 0.78, 0.75) * (C * max(dot(n, L), 0.0) * s * 1.4 + (E * 0.5 + vec3f(0.1, 0.12, 0.18)) * g) * g
+                + C * pow(max(dot(reflect(d, n), L), 0.0), 40.0) * s * 1.5
+            ) * 0.68 * (1.0 - pow(1.0 + dot(n, d), 5.0));
+        } else {
+            q = C * dot(E, vec3f(0.33));
+        }
+
+        var color = pow(1.0 - exp(-2.4 * q), vec3f(0.9));
+
+        // Slow RGB hue shift across time + subtle spatial offset
+        let rgb_speed: f32 = 0.08;
+        let uv_offset = length((fragCoord - 0.5 * res) / max(length(res), 1.0)) * 0.12;
+        color = hue_rotate(color, iTime * rgb_speed + uv_offset);
+
+        // Gentle dark veil so text stays easy to read
+        color = clamp(color, vec3f(0.0), vec3f(1.0));
+        color = mix(color, vec3f(0.02, 0.03, 0.045), 0.25);
+
+        return vec4f(color, 1.0);
+    }
+}
