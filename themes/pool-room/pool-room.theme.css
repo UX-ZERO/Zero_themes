@@ -1,0 +1,672 @@
+/**
+ * @name Pool Room
+ * @description Atmospheric liminal swimming pool with animated turquoise water, repeating architectural pillars, tiled surfaces and cinematic ambient lighting.
+ * @author Toxin.Zero
+ * @tags liminal
+ * @version 1.7.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(5 25 27 / 25%);
+    --bg-secondary: rgb(4 20 23 / 20%);
+    --bg-primary: rgb(3 14 17 / 12%);
+
+    --bg-elevated: rgb(5 23 25 / 96%);
+    --modal-background: rgb(4 18 21 / 98%);
+
+    --accent-color: #45bdb5;
+
+    --text-normal: #e0f3ed;
+    --text-muted: #9abbb3;
+
+    --ui-border-color: rgb(69 189 181 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #07191b;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(69 189 181 / 12%);
+    --background-modifier-active: rgb(69 189 181 / 18%);
+    --background-modifier-selected: rgb(69 189 181 / 23%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #e9fff7;
+    --header-secondary: #9abbb3;
+    --text-link: #75e9d8;
+
+    --channels-default: #9abbb3;
+    --channel-icon: #6ea69d;
+
+    --interactive-normal: #c5e5dc;
+    --interactive-hover: #ffffff;
+    --interactive-active: #72d4c6;
+    --interactive-muted: #52736d;
+
+    --button-filled-brand-background: #287e79;
+    --button-filled-brand-background-hover: #39a49a;
+    --button-filled-brand-background-active: #1d625e;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #287e79;
+    --control-primary-background-hover: #39a49a;
+    --control-primary-background-active: #1d625e;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(5 20 22 / 92%);
+    --input-background: rgb(5 20 22 / 92%);
+
+    --scrollbar-thin-thumb: #317f78;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #317f78;
+    --scrollbar-auto-track: #041416;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #287e79;
+    --brand-experiment-600: #1d625e;
+}
+
+@shader background {
+
+    const MAX_STEPS: i32 = 88;
+    const MAX_REFRACT_STEPS: i32 = 56;
+    const MAX_SHADOW_STEPS: i32 = 28;
+
+    const MAX_DIST: f32 = 200.0;
+    const SURF_DIST: f32 = 0.01;
+
+    const ID_WATER: f32 = 0.0;
+    const ID_FLOOR: f32 = 1.0;
+
+    const WATER_LEVEL: f32 = 4.5;
+    const WALL_DISTANCE: f32 = 18.1;
+    const CAM_DISTANCE: f32 = 1.9;
+    const TUNNEL_HEIGHT: f32 = 5.9;
+    const TUNNELS_SPACING: f32 = 30.0;
+    const PILLARS_SPACING: f32 = 15.0;
+    const PILLARS_DISTANCE: f32 = 20.0;
+    const WATER_INTENSITY: f32 = 0.3;
+
+    fn modp(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn sfract(n: f32) -> f32 {
+        return smoothstep(0.0, 1.0, fract(n));
+    }
+
+    fn rand(n: vec2f) -> f32 {
+        return fract(
+            abs(sin(dot(n, vec2f(5.3357, -5.8464)))) * 256.75 + 0.325
+        );
+    }
+
+    fn noise(input: vec2f) -> f32 {
+        let n = input * WATER_INTENSITY;
+
+        let x0 = floor(n.x);
+        let x1 = ceil(n.x);
+        let y0 = floor(n.y);
+        let y1 = ceil(n.y);
+
+        let h1 = mix(
+            rand(vec2f(x0, y0)),
+            rand(vec2f(x1, y0)),
+            sfract(n.x)
+        );
+
+        let h2 = mix(
+            rand(vec2f(x0, y1)),
+            rand(vec2f(x1, y1)),
+            sfract(n.x)
+        );
+
+        return mix(h1, h2, sfract(n.y));
+    }
+
+    fn rotate2D(p: vec2f, angle: f32) -> vec2f {
+        let c = cos(angle);
+        let s = sin(angle);
+
+        return vec2f(
+            p.x * c - p.y * s,
+            p.x * s + p.y * c
+        );
+    }
+
+    fn sdBox(p: vec3f, b: vec3f) -> f32 {
+        let q = abs(p) - b;
+
+        return length(max(q, vec3f(0.0)))
+            + min(max(q.x, max(q.y, q.z)), 0.0);
+    }
+
+    fn sdLink(p: vec3f, le: f32, r1: f32, r2: f32) -> f32 {
+        let q = vec3f(
+            p.x,
+            max(abs(p.y) - le, 0.0),
+            p.z
+        );
+
+        return length(vec2f(length(q.xy) - r1, q.z)) - r2;
+    }
+
+    fn sdCappedCylinder(p: vec3f, h: f32, r: f32) -> f32 {
+        let d = abs(vec2f(length(p.xz), p.y)) - vec2f(h, r);
+
+        return min(max(d.x, d.y), 0.0) + length(max(d, vec2f(0.0)));
+    }
+
+    fn sdLip(input: vec3f) -> f32 {
+        var p = input;
+
+        p.x = modp(
+            p.x + TUNNELS_SPACING,
+            2.0 * TUNNELS_SPACING
+        ) - TUNNELS_SPACING;
+
+        p.y = max(p.y, -0.25);
+        p.z += 6.0;
+        p.y += 0.75;
+
+        p = vec3f(p.x, p.z, p.y);
+
+        return sdLink(p, 6.0, 4.0, 0.75);
+    }
+
+    fn sdSteps(input: vec3f) -> f32 {
+        var p = input;
+
+        p.x = modp(
+            p.x + TUNNELS_SPACING,
+            2.0 * TUNNELS_SPACING
+        ) - TUNNELS_SPACING;
+
+        p.z -= WALL_DISTANCE;
+        p.z = min(p.z, 1.0);
+
+        return min(
+            min(
+                sdCappedCylinder(p, 5.0, 1.5),
+                sdCappedCylinder(p, 6.0, 1.0)
+            ),
+            sdCappedCylinder(p, 7.0, 0.5)
+        );
+    }
+
+    fn sdPillars(input: vec3f) -> f32 {
+        var p = input;
+
+        p.z += PILLARS_DISTANCE;
+
+        p.x = modp(
+            p.x + PILLARS_SPACING,
+            2.0 * PILLARS_SPACING
+        ) - PILLARS_SPACING;
+
+        return min(
+            sdCappedCylinder(p, 5.0, 200.0),
+            sdBox(p, vec3f(PILLARS_SPACING, 3.0, 7.0))
+        );
+    }
+
+    fn sdWater(input: vec3f, time: f32) -> f32 {
+        var p = input;
+
+        let originalXZ = p.xz;
+
+        p += vec3f(time * 0.2, 0.0, 0.0)
+            + vec3f(
+                noise(originalXZ),
+                0.0,
+                noise(originalXZ + vec2f(8.0))
+            ) * 0.2;
+
+        let height = 0.01 * pow(
+            noise(p.xz + vec2f(time * 0.7, time * 0.6)) * 0.5
+            + noise(p.xz * 8.0 + vec2f(time)) * 0.35
+            + noise(p.xz * 16.0 + vec2f(0.0, time * 0.5)) * 0.1
+            + noise(p.xz * 24.0) * 0.05,
+            0.25
+        );
+
+        return 0.8 * (p.y - height * 20.0);
+    }
+
+    fn sdTiles(p: vec3f) -> f32 {
+        var planeDist = p.y;
+        var panel = 0.0;
+
+        let fade = 2.0 - min(length(p), 8.0) / 16.0;
+
+        if (fade > 0.0) {
+            panel = max(
+                0.9,
+                max(
+                    abs(-1.0 + 2.0 * modp(p.x, 0.5)),
+                    abs(-1.0 + 2.0 * modp(p.z, 0.5))
+                )
+            ) - 0.9;
+
+            panel *= panel;
+
+            planeDist = mix(
+                p.y,
+                p.y + 0.95,
+                panel * fade
+            );
+        }
+
+        return planeDist;
+    }
+
+    fn sdFloor(p: vec3f) -> f32 {
+        return sdTiles(p);
+    }
+
+    fn sdTunnel(input: vec3f, inputBP: vec3f, off: f32) -> f32 {
+        var p = input;
+        var bP = inputBP;
+
+        let originalP = p;
+
+        p.x = modp(
+            p.x + TUNNELS_SPACING,
+            2.0 * TUNNELS_SPACING
+        ) - TUNNELS_SPACING;
+
+        bP.x = modp(
+            p.x + TUNNELS_SPACING,
+            2.0 * TUNNELS_SPACING
+        ) - TUNNELS_SPACING;
+
+        return max(
+            -min(
+                sdBox(bP, vec3f(4.0, off, 12.5)),
+                sdCappedCylinder(p, 4.0, 12.5)
+            ),
+            sdTiles(originalP)
+        );
+    }
+
+    fn sdWall(input: vec3f) -> f32 {
+        var p = input;
+
+        let off = TUNNEL_HEIGHT;
+
+        p.z -= WALL_DISTANCE;
+
+        var bP = p;
+
+        p.z *= -1.0;
+        p.y -= 2.0 * off;
+
+        p = vec3f(p.x, p.z, p.y);
+
+        var lP = p;
+
+        lP.x = modp(
+            lP.x + TUNNELS_SPACING,
+            2.0 * TUNNELS_SPACING
+        ) - TUNNELS_SPACING;
+
+        bP.y -= off;
+
+        return min(
+            sdTunnel(p, bP, off),
+            sdLip(lP)
+        );
+    }
+
+    fn sdWorldNoWater(p: vec3f) -> vec2f {
+        let d = min(
+            min(
+                sdWall(p),
+                sdFloor(p)
+            ),
+            min(
+                sdSteps(p),
+                sdPillars(p)
+            )
+        );
+
+        return vec2f(d, ID_FLOOR);
+    }
+
+    fn sdWorld(p: vec3f, time: f32) -> vec2f {
+        let world = sdWorldNoWater(p);
+
+        var d = world.x;
+        var id = world.y;
+
+        var waterP = p;
+        waterP.y -= WATER_LEVEL;
+
+        let waterD = sdWater(waterP, time);
+
+        if (waterD < d) {
+            d = waterD;
+            id = ID_WATER;
+        }
+
+        return vec2f(d, id);
+    }
+
+    fn rayMarch(ro: vec3f, rd: vec3f, time: f32) -> vec2f {
+        var dO = 0.0;
+        var obj = vec2f(-1.0);
+
+        for (var i = 0; i < MAX_STEPS; i += 1) {
+            let p = ro + rd * dO;
+
+            obj = sdWorld(p, time);
+
+            let dS = obj.x;
+
+            dO += dS;
+
+            if (dO > MAX_DIST || dS < SURF_DIST) {
+                break;
+            }
+        }
+
+        return vec2f(dO, obj.y);
+    }
+
+    fn refractMarch(ro: vec3f, rd: vec3f, time: f32) -> vec2f {
+        var dO = 0.0;
+        var obj = vec2f(-1.0);
+
+        for (var i = 0; i < MAX_REFRACT_STEPS; i += 1) {
+            let p = ro + rd * dO;
+
+            obj = sdWorldNoWater(p);
+
+            let dS = obj.x;
+
+            dO += dS;
+
+            if (dO > MAX_DIST || dS < SURF_DIST) {
+                break;
+            }
+        }
+
+        return vec2f(dO, obj.y);
+    }
+
+    fn shadowMarch(ro: vec3f, rd: vec3f) -> f32 {
+        var dO = 0.0;
+        var result = 1.0;
+
+        for (var i = 0; i < MAX_SHADOW_STEPS; i += 1) {
+            let p = ro + rd * dO;
+            let dS = sdWorldNoWater(p).x;
+
+            if (dS < SURF_DIST) {
+                return 0.0;
+            }
+
+            result = min(result, 8.0 * dS / max(dO, 0.001));
+
+            dO += max(dS, 0.001);
+
+            if (dO > MAX_DIST) {
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    fn getNormal(p: vec3f, time: f32) -> vec4f {
+        let item = sdWorld(p, time);
+        let d = item.x;
+
+        let e = 0.01;
+
+        let n = vec3f(
+            d - sdWorld(p - vec3f(e, 0.0, 0.0), time).x,
+            d - sdWorld(p - vec3f(0.0, e, 0.0), time).x,
+            d - sdWorld(p - vec3f(0.0, 0.0, e), time).x
+        );
+
+        return vec4f(normalize(n), item.y);
+    }
+
+    fn getNormalNoWater(p: vec3f) -> vec4f {
+        let item = sdWorldNoWater(p);
+        let d = item.x;
+
+        let e = 0.01;
+
+        let n = vec3f(
+            d - sdWorldNoWater(p - vec3f(e, 0.0, 0.0)).x,
+            d - sdWorldNoWater(p - vec3f(0.0, e, 0.0)).x,
+            d - sdWorldNoWater(p - vec3f(0.0, 0.0, e)).x
+        );
+
+        return vec4f(normalize(n), item.y);
+    }
+
+    fn getLight(inputP: vec3f, inputRD: vec3f, objectId: f32, time: f32) -> vec3f {
+        var p = inputP;
+        var rd = inputRD;
+
+        var color = vec3f(1.0);
+
+        let sunDir = normalize(vec3f(-4.0, 15.0, -10.0));
+
+        var normalData = getNormal(p, time);
+        var n = normalData.xyz;
+
+        if (objectId == ID_WATER) {
+            color = vec3f(0.0, 0.6, 0.6);
+
+            let sub = max(
+                0.0,
+                0.5 + 0.5 * dot(n, sunDir)
+            );
+
+            color += pow(sub, 2.0) * vec3f(0.95, 0.61, 0.38);
+
+            let refractedRD = refract(rd, n, 0.92);
+
+            if (length(refractedRD) > 0.001) {
+                let refracted = refractMarch(
+                    p + refractedRD * 0.025,
+                    refractedRD,
+                    time
+                );
+
+                if (refracted.x < MAX_DIST) {
+                    p += refractedRD * (refracted.x + 0.025);
+                    rd = refractedRD;
+                    normalData = getNormalNoWater(p);
+                    n = normalData.xyz;
+                }
+            }
+        }
+
+        var diffuse = max(dot(n, sunDir), 0.0);
+
+        var shadow = shadowMarch(
+            p + n * SURF_DIST * 2.0,
+            sunDir
+        );
+
+        shadow = sqrt(clamp(shadow, 0.0, 1.0));
+
+        diffuse *= shadow;
+
+        color *= vec3f(diffuse)
+            + (vec3f(0.6, 0.1, 0.0) - vec3f(diffuse)) * (shadow * 0.1);
+
+        let tile = vec2f(
+            modp(p.x, 0.5),
+            modp(p.z, 0.5)
+        );
+
+        let cement = tile.x > 0.46 || tile.y > 0.46;
+
+        let tileColor = vec3f(0.84, 0.88, 0.89);
+        let cementColor = vec3f(0.24, 0.28, 0.19);
+
+        if (cement) {
+            color *= cementColor;
+        } else {
+            color *= tileColor;
+        }
+
+        if (diffuse > 0.0) {
+            let specular = pow(
+                max(0.0, dot(sunDir, reflect(rd, n))),
+                100.0
+            );
+
+            color += vec3f(0.45 * specular);
+        }
+
+        return color;
+    }
+
+    fn render(ro: vec3f, rd: vec3f, time: f32) -> vec3f {
+        let hit = rayMarch(ro, rd, time);
+
+        if (hit.x >= MAX_DIST) {
+            return vec3f(0.287, 0.274, 0.182);
+        }
+
+        let p = ro + rd * hit.x;
+
+        let lighting = getLight(
+            p,
+            rd,
+            hit.y,
+            time
+        );
+
+        let ambient = vec3f(0.287, 0.274, 0.182);
+
+        let fog = pow(
+            min(1.0, hit.x * 0.005),
+            0.5
+        );
+
+        return mix(lighting, ambient, fog);
+    }
+
+    fn cameraShake(t: f32) -> vec3f {
+        let v = vec3f(3.0, 3.0, 2.0);
+
+        return 0.05 * v * sin(
+            0.5 * t * v + vec3f(cos(0.2 * t))
+        ) + vec3f(
+            0.0,
+            0.1 * sin(t),
+            0.0
+        );
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+
+        let res = max(
+            sunbird.resolution,
+            vec2f(1.0)
+        );
+
+        let time = sunbird.time;
+
+        var uv = vec2f(
+            2.0 * pos.x - res.x,
+            res.y - 2.0 * pos.y
+        ) / res.y;
+
+        uv *= 1.0 + 0.2 * pow(
+            dot(uv, uv),
+            2.0
+        );
+
+        let cameraHeight = 4.3 + 0.8 * 2.7;
+
+        var ro = vec3f(
+            -time * 0.65,
+            cameraHeight,
+            -CAM_DISTANCE
+        );
+
+        ro += cameraShake(time * 0.35);
+
+        var rd = normalize(
+            vec3f(uv.x, uv.y - 0.2, 1.0)
+        );
+
+        let yaw = 0.045 * sin(time * 0.1);
+        let pitch = 0.025 * sin(time * 0.07);
+
+        let yawed = rotate2D(
+            vec2f(rd.x, rd.z),
+            yaw
+        );
+
+        rd = vec3f(
+            yawed.x,
+            rd.y,
+            yawed.y
+        );
+
+        let pitched = rotate2D(
+            vec2f(rd.y, rd.z),
+            pitch
+        );
+
+        rd = normalize(
+            vec3f(
+                rd.x,
+                pitched.x,
+                pitched.y
+            )
+        );
+
+        var color = render(
+            ro,
+            rd,
+            time
+        );
+
+        color = color * 1.2 / (
+            vec3f(1.0) + color
+        );
+
+        color = pow(
+            clamp(color, vec3f(0.0), vec3f(1.0)),
+            vec3f(0.45)
+        );
+
+        color = color * color * (
+            vec3f(3.0) - 2.0 * color
+        );
+
+        let q = pos.xy / res;
+
+        let vignette = 0.5 + 0.5 * pow(
+            max(
+                0.0,
+                16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y)
+            ),
+            0.1
+        );
+
+        color *= vignette;
+
+        return vec4f(color, 1.0);
+    }
+}
