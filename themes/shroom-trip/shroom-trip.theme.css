@@ -1,0 +1,438 @@
+/**
+ * @name Shroom trip
+ * @description Psychedelic fractal figures, warped spiral dimensions and shifting spectral colors.
+ * @author Toxin.Zero
+ * @tags psychedelic, fractal
+ * @version 2.0.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: #030109;
+
+    --bg-tertiary: rgb(16 6 28 / 36%);
+    --bg-secondary: rgb(10 4 20 / 30%);
+    --bg-primary: rgb(5 2 13 / 19%);
+    --bg-elevated: #12091d;
+    --modal-background: #0c0615;
+
+    --accent-color: #f04bd8;
+
+    --text-normal: #fff1ff;
+    --text-muted: #c2a5d0;
+
+    --ui-border-color: rgb(235 91 255 / 27%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #080311;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(239 72 224 / 10%);
+    --background-modifier-active: rgb(239 72 224 / 17%);
+    --background-modifier-selected: rgb(239 72 224 / 22%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #fffaff;
+    --header-secondary: #dfc5ec;
+    --text-link: #56efff;
+
+    --channels-default: #b69ac8;
+    --channel-icon: #bd91d7;
+
+    --interactive-normal: #e4c9ef;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff91ed;
+    --interactive-muted: #70567e;
+
+    --button-filled-brand-background: #9c2caa;
+    --button-filled-brand-background-hover: #d044c9;
+    --button-filled-brand-background-active: #702078;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #9c2caa;
+    --control-primary-background-hover: #d044c9;
+    --control-primary-background-active: #702078;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: #0c0616;
+    --input-background: #0c0616;
+
+    --scrollbar-thin-thumb: #713477;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #713477;
+    --scrollbar-auto-track: #05010b;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #9c2caa;
+    --brand-experiment-600: #702078;
+}
+
+@shader background {
+
+    fn rotateN(p: vec2f, a: f32) -> vec2f {
+        let m = vec4f(
+            cos(a),
+            cos(a + 33.0),
+            cos(a + 11.0),
+            cos(a)
+        );
+
+        return vec2f(
+            m.x * p.x + m.z * p.y,
+            m.y * p.x + m.w * p.y
+        );
+    }
+
+    fn hsvToRgb(h: f32, saturation: f32, value: f32) -> vec3f {
+        let p = abs(
+            fract(
+                h + vec3f(0.0, 0.666667, 0.333333)
+            ) * 6.0 - vec3f(3.0)
+        );
+
+        return value * mix(
+            vec3f(1.0),
+            clamp(p - vec3f(1.0), vec3f(0.0), vec3f(1.0)),
+            saturation
+        );
+    }
+
+    fn samplePattern(p: vec3f, time: f32) -> vec4f {
+        var v = vec3f(
+            rotateN(p.xy, sin(time))
+                + 0.35 * vec2f(
+                    sin(p.z * 0.5 + time * 0.3),
+                    cos(p.z * 0.4 + time * 0.2)
+                ),
+            p.z * 0.5
+        );
+
+        for (var k = 1; k <= 4; k++) {
+            let fk = f32(k);
+
+            v += sin(
+                v.yzx * fk * 0.6 + vec3f(time * 0.5)
+            ) * (0.6 / fk);
+        }
+
+        let r = max(length(v.xy), 0.0001);
+        var R = r;
+
+        let phase = atan2(v.x, v.y) - time;
+
+        v = vec3f(
+            log(R) + phase * 0.3183 - time,
+            sin(5.0 * phase) * 0.5,
+            v.y / r + p.z * 0.3
+        ) + vec3f(0.5);
+
+        for (var j = 0; j < 9; j++) {
+            let folded = v - round(v);
+            let cell = dot(folded, folded) + 0.25;
+
+            R *= cell;
+            v = folded / cell;
+        }
+
+        let e = max(
+            2.5 - length(p.xy),
+            -R * 8.0
+        );
+
+        return vec4f(e, R, r, phase);
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+
+        let res = max(
+            sunbird.resolution,
+            vec2f(1.0)
+        );
+
+        let time = sunbird.time;
+
+        var uv = (
+            pos.xy - res * 0.5
+        ) / res.y;
+
+        let curvature = dot(uv, uv);
+
+        uv *= 1.0 + curvature * 0.025;
+
+        var dir = normalize(
+            vec3f(uv, 1.0)
+        );
+
+        let xy = rotateN(
+            dir.xy,
+            sin(time)
+        );
+
+        dir = vec3f(xy, dir.z);
+
+        let yz = rotateN(
+            dir.yz,
+            cos(time * 0.4) * 0.15
+        );
+
+        dir = vec3f(
+            dir.x,
+            yz.x,
+            yz.y
+        );
+
+        let xz = rotateN(
+            dir.xz,
+            -sin(time * 0.3) * 0.2
+        );
+
+        dir = normalize(
+            vec3f(
+                xz.x,
+                dir.y,
+                xz.y
+            )
+        );
+
+        var travel = 0.0;
+        var color = vec3f(0.0);
+
+        for (var i = 0; i < 80; i++) {
+
+            var p = dir * travel;
+
+            p = vec3f(
+                p.xy + vec2f(
+                    cos(time * 0.5)
+                        + sin(time * 0.3)
+                        - sin((p.z + time) * 0.3),
+
+                    sin(time * 0.5)
+                        + cos(time * 0.2)
+                        - cos((p.z + time) * 0.2)
+                ),
+                p.z + time
+            );
+
+            let pattern = samplePattern(p, time);
+
+            let e = pattern.x;
+            let R = pattern.y;
+            let r = pattern.z;
+            let phase = pattern.w;
+
+            let radialLength = max(
+                length(p.xy),
+                0.0001
+            );
+
+            var streak = 1.0 - abs(
+                dot(p.xy, dir.xy)
+            ) / radialLength;
+
+            streak = clamp(streak, 0.0, 1.0);
+
+            streak = streak * streak * streak
+                * exp(-travel * 0.3);
+
+            let originalLight = 0.5 * exp(
+                -sin(
+                    vec3f(4.0, 5.0, 1.0)
+                    + vec3f(4.0 / max(r, 0.0001))
+                )
+            );
+
+            let blueLight = mix(
+                originalLight,
+                vec3f(0.6, 0.85, 1.0),
+                streak * 0.8
+            );
+
+            let hue = fract(
+                0.08
+                + time * 0.018
+                + phase * 0.075
+                + log(max(r, 0.0001)) * 0.055
+                + p.z * 0.012
+            );
+
+            let rainbowA = hsvToRgb(
+                hue,
+                0.98,
+                1.0
+            );
+
+            let rainbowB = hsvToRgb(
+                hue + 0.28
+                    + 0.08 * sin(p.z * 0.2 + time * 0.15),
+                0.97,
+                1.0
+            );
+
+            let rainbowC = hsvToRgb(
+                hue + 0.55,
+                0.96,
+                1.0
+            );
+
+            let spectralShift = 0.5 + 0.5 * sin(
+                phase * 1.7
+                + travel * 0.12
+                + time * 0.25
+            );
+
+            let spectralColor = mix(
+                rainbowA,
+                rainbowB,
+                spectralShift
+            );
+
+            let iridescentColor = mix(
+                spectralColor,
+                rainbowC,
+                0.5 + 0.5 * sin(
+                    phase * 2.0
+                    + p.z * 0.18
+                    - time * 0.2
+                )
+            );
+
+            let surfaceColor = mix(
+                blueLight,
+                iridescentColor,
+                0.84
+            );
+
+            let shellGlow = exp(
+                -min(abs(e) * 9.0, 20.0)
+            );
+
+            let innerGlow = exp(
+                -min(abs(e) * 60.0, 20.0)
+            );
+
+            let fractalGlow = exp(
+                -min(R * 300.0, 20.0)
+            );
+
+            let depthFade = exp(
+                -travel * 0.018
+            );
+
+            let pulse = 0.82 + 0.18 * sin(
+                time * 0.55
+                + phase
+                + travel * 0.07
+            );
+
+            color += surfaceColor
+                * (
+                    shellGlow * 0.024
+                    + fractalGlow * 0.018
+                )
+                * depthFade
+                * pulse
+                * (0.65 + streak * 0.8);
+
+            color += rainbowB
+                * innerGlow
+                * depthFade
+                * 0.006;
+
+            color += rainbowC
+                * fractalGlow
+                * depthFade
+                * 0.004;
+
+            travel += abs(e) * 0.6 + 0.003;
+
+            if (travel > 48.0) {
+                break;
+            }
+        }
+
+        let fog = 1.0 - exp(-travel * 0.025);
+
+        let fogHue = fract(
+            time * 0.008
+            + uv.x * 0.045
+            + uv.y * 0.035
+            + 0.7
+        );
+
+        let psychedelicFog = hsvToRgb(
+            fogHue,
+            0.95,
+            0.2
+        );
+
+        color += psychedelicFog
+            * fog
+            * 0.18;
+
+        let centerPattern = 0.5 + 0.5 * sin(
+            atan2(uv.y, uv.x) * 12.0
+            + length(uv) * 17.0
+            - time * 0.25
+        );
+
+        let ambientHue = hsvToRgb(
+            fract(time * 0.01 + centerPattern * 0.18),
+            0.92,
+            1.0
+        );
+
+        color += ambientHue
+            * centerPattern
+            * fog
+            * 0.025;
+
+        let vignette = smoothstep(
+            0.65,
+            1.9,
+            length(uv)
+        );
+
+        color *= 1.0 - vignette * 0.42;
+
+        color *= 0.85 + 0.15 * sunbird.focused;
+
+        color *= 1.8;
+
+        color = color / (
+            vec3f(1.0) + color * 0.65
+        );
+
+        let luminance = dot(
+            color,
+            vec3f(0.2126, 0.7152, 0.0722)
+        );
+
+        color = mix(
+            vec3f(luminance),
+            color,
+            1.38
+        );
+
+        color = pow(
+            clamp(
+                color,
+                vec3f(0.0),
+                vec3f(1.0)
+            ),
+            vec3f(0.88, 0.84, 0.91)
+        );
+
+        return vec4f(
+            color,
+            1.0
+        );
+    }
+}
