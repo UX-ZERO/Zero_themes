@@ -1,0 +1,597 @@
+/**
+ * @name Viscera Fest - Fresh Kill
+ * @description Organic nightmare with pulsating arteries, branching capillaries, flowing blood and biological contractions.
+ * @author Toxin.Zero
+ * @tags horror
+ * @version 1.3.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(12 2 5 / 48%);
+    --bg-secondary: rgb(12 2 5 / 34%);
+    --bg-primary: rgb(8 1 4 / 22%);
+
+    --bg-elevated: rgb(19 3 7 / 97%);
+    --modal-background: rgb(12 1 4 / 98%);
+
+    --accent-color: #c20e32;
+
+    --text-normal: #fff0f1;
+    --text-muted: #bd929b;
+
+    --ui-border-color: rgb(255 42 65 / 25%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #100207;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(205 15 52 / 12%);
+    --background-modifier-active: rgb(205 15 52 / 19%);
+    --background-modifier-selected: rgb(205 15 52 / 25%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #fff3f4;
+    --header-secondary: #bd929b;
+    --text-link: #ff8296;
+
+    --channels-default: #bd929b;
+    --channel-icon: #a76b7b;
+
+    --interactive-normal: #e2cbd0;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff526e;
+    --interactive-muted: #68414c;
+
+    --button-filled-brand-background: #99132e;
+    --button-filled-brand-background-hover: #d21c43;
+    --button-filled-brand-background-active: #641020;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #99132e;
+    --control-primary-background-hover: #d21c43;
+    --control-primary-background-active: #641020;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(13 2 8 / 91%);
+    --input-background: rgb(13 2 8 / 91%);
+
+    --scrollbar-thin-thumb: #762035;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #762035;
+    --scrollbar-auto-track: #080207;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #99132e;
+    --brand-experiment-600: #641020;
+}
+
+@shader background {
+
+    fn rotate2D(p: vec2f, a: f32) -> vec2f {
+        let c = cos(a);
+        let s = sin(a);
+        return vec2f(
+            c * p.x - s * p.y,
+            s * p.x + c * p.y
+        );
+    }
+
+    fn hash21(p: vec2f) -> f32 {
+        return fract(
+            sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453
+        );
+    }
+
+    fn noise(p: vec2f) -> f32 {
+        let i = floor(p);
+        let f = fract(p);
+        let u = f * f * (vec2f(3.0) - 2.0 * f);
+
+        let a = hash21(i);
+        let b = hash21(i + vec2f(1.0, 0.0));
+        let c = hash21(i + vec2f(0.0, 1.0));
+        let d = hash21(i + vec2f(1.0, 1.0));
+
+        return mix(
+            mix(a, b, u.x),
+            mix(c, d, u.x),
+            u.y
+        );
+    }
+
+    fn fbm(p: vec2f) -> f32 {
+        var q = p;
+        var value = 0.0;
+        var amplitude = 0.5;
+
+        for (var i = 0; i < 5; i++) {
+            value += noise(q) * amplitude;
+            q = rotate2D(q * 2.03, 0.37);
+            amplitude *= 0.5;
+        }
+
+        return value;
+    }
+
+    fn visceraMap(input: vec2f, time: f32) -> f32 {
+        var result = 0.0;
+        var freq = 1.0;
+        var offset = vec2f(0.0);
+        var q = input;
+        var p = input;
+
+        let dist = length(
+            input - vec2f(
+                cos(time * 2.0),
+                sin(time * 3.0)
+            )
+        );
+
+        for (var i = 0; i < 20; i++) {
+            q = rotate2D(q, 5.0);
+            offset = rotate2D(offset, 5.0);
+
+            p = q * freq - offset;
+
+            let drift = sin(time * 2.0 - dist * 0.5) * 1.3;
+            p += vec2f(drift);
+            p += sin(p.yx);
+
+            let n = dot(cos(p), vec2f(1.0, 1.0));
+            result += n * 0.2 / freq;
+
+            freq *= 1.2;
+            offset -= sin(p);
+        }
+
+        return result;
+    }
+
+    fn getNormal(p: vec2f, time: f32) -> vec3f {
+        let e = 0.03;
+
+        let dx = visceraMap(
+            p + vec2f(e, 0.0),
+            time
+        ) - visceraMap(
+            p - vec2f(e, 0.0),
+            time
+        );
+
+        let dy = visceraMap(
+            p + vec2f(0.0, e),
+            time
+        ) - visceraMap(
+            p - vec2f(0.0, e),
+            time
+        );
+
+        return normalize(vec3f(dx, dy, 2.0 * e));
+    }
+
+    fn vascularLine(
+        p: vec2f,
+        angle: f32,
+        lateral: f32,
+        time: f32
+    ) -> vec3f {
+        let direction = vec2f(cos(angle), sin(angle));
+        let normal = vec2f(-direction.y, direction.x);
+
+        let along = dot(p, direction);
+        let across = dot(p, normal);
+
+        let bend =
+            sin(along * 2.8 + time * 0.22 + lateral * 7.0) * 0.075
+            + sin(along * 6.7 - time * 0.31) * 0.018
+            + sin(along * 12.0 + lateral) * 0.006;
+
+        let center = bend + lateral;
+
+        let width =
+            0.018
+            + 0.009 * (0.5 + 0.5 * sin(along * 1.8 + lateral * 5.0));
+
+        let distance = abs(across - center);
+
+        let outer = 1.0 - smoothstep(
+            width,
+            width * 5.5,
+            distance
+        );
+
+        let inner = 1.0 - smoothstep(
+            width * 0.18,
+            width * 1.15,
+            distance
+        );
+
+        let core = 1.0 - smoothstep(
+            width * 0.08,
+            width * 0.42,
+            distance
+        );
+
+        let travel = 0.5 + 0.5 * sin(
+            along * 7.0 - time * 4.2 + lateral * 14.0
+        );
+
+        let segment = smoothstep(-1.5, -0.75, along)
+            * (1.0 - smoothstep(1.05, 1.8, along));
+
+        return vec3f(
+            outer * segment,
+            inner * segment,
+            core * travel * segment
+        );
+    }
+
+    fn vascularField(p: vec2f, time: f32) -> vec3f {
+        var result = vec3f(0.0);
+
+        for (var i = 0; i < 8; i++) {
+            let fi = f32(i);
+            let angle = fi * 0.785398 + 0.17 * sin(time * 0.17 + fi);
+
+            let mainVessel = vascularLine(
+                p,
+                angle,
+                0.0,
+                time
+            );
+
+            let branchA = vascularLine(
+                p,
+                angle + 0.38,
+                0.14 + 0.035 * sin(fi * 2.4),
+                time
+            );
+
+            let branchB = vascularLine(
+                p,
+                angle - 0.43,
+                -0.16 - 0.025 * cos(fi * 3.1),
+                time
+            );
+
+            result.x = max(
+                result.x,
+                max(mainVessel.x, max(branchA.x, branchB.x))
+            );
+
+            result.y = max(
+                result.y,
+                max(mainVessel.y, max(branchA.y, branchB.y))
+            );
+
+            result.z = max(
+                result.z,
+                max(mainVessel.z, max(branchA.z, branchB.z))
+            );
+        }
+
+        return result;
+    }
+
+    fn bloodDroplets(p: vec2f, time: f32, aspect: f32) -> f32 {
+        var amount = 0.0;
+
+        for (var i = 0; i < 10; i++) {
+            let fi = f32(i);
+            let seed = hash21(vec2f(fi, 4.73));
+
+            let speed = 0.09 + seed * 0.09;
+            let x = (seed * 2.0 - 1.0) * aspect * 0.9
+                + sin(time * 0.35 + fi * 3.1) * 0.035;
+
+            let travel = fract(time * speed + seed * 0.83);
+            let y = 1.2 - travel * 2.4;
+
+            let radius = 0.009 + seed * 0.014;
+
+            let delta = p - vec2f(x, y);
+
+            let drop = 1.0 - smoothstep(
+                radius * 0.45,
+                radius * 1.2,
+                length(vec2f(delta.x * 0.8, delta.y * 1.4))
+            );
+
+            let tail = 1.0 - smoothstep(
+                0.003,
+                0.018,
+                length(vec2f(delta.x, delta.y + radius * 3.5))
+            );
+
+            amount = max(
+                amount,
+                max(drop, tail * 0.32)
+            );
+        }
+
+        return clamp(amount, 0.0, 1.0);
+    }
+
+    fn tanhVec3(x: vec3f) -> vec3f {
+        let v = clamp(
+            x,
+            vec3f(-8.0),
+            vec3f(8.0)
+        );
+
+        let e = exp(v * 2.0);
+
+        return (
+            e - vec3f(1.0)
+        ) / (
+            e + vec3f(1.0)
+        );
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+
+        let res = max(
+            sunbird.resolution,
+            vec2f(1.0)
+        );
+
+        let time = sunbird.time;
+        let aspect = res.x / res.y;
+
+        let screenUV = vec2f(
+            (pos.x * 2.0 - res.x) / res.y,
+            (res.y - pos.y * 2.0) / res.y
+        );
+
+        var uv = screenUV;
+
+        let uvLength = max(
+            length(uv),
+            0.000001
+        );
+
+        uv /= max(0.3, log(uvLength));
+        uv *= 2.0;
+
+        let cardiac = 0.5 + 0.5 * sin(
+            time * 3.1 - 0.38 * sin(time * 6.2)
+        );
+
+        let heartbeat = 0.35 + 0.65 * pow(cardiac, 5.0);
+
+        let contraction = sin(time * 1.55)
+            * 0.025
+            * heartbeat;
+
+        let warpedUV = uv * (1.0 + contraction);
+
+        let d = visceraMap(warpedUV, time);
+
+        let normal = getNormal(warpedUV, time);
+
+        let view = normalize(
+            vec3f(-uv.x, -uv.y, 1.0)
+        );
+
+        let light = normalize(
+            vec3f(
+                cos(time * 0.55) * 10.0,
+                sin(time * 0.7) * 10.0,
+                9.0
+            ) - vec3f(uv, 0.0)
+        );
+
+        let halfVector = normalize(light + view);
+
+        let diffuse = max(
+            0.0,
+            dot(normal, light)
+        );
+
+        let specular = pow(
+            max(0.0, dot(normal, halfVector)),
+            24.0
+        );
+
+        let broadSpecular = pow(
+            max(0.0, dot(normal, halfVector)),
+            7.0
+        );
+
+        let textureUV = warpedUV * 3.5;
+
+        let tissueNoise = fbm(
+            textureUV + vec2f(time * 0.025, -time * 0.018)
+        );
+
+        let fineTexture = noise(
+            textureUV * 11.0 + vec2f(time * 0.04, 0.0)
+        );
+
+        let folds = sin(
+            warpedUV.y * 17.0
+            + sin(warpedUV.x * 8.0 + time * 0.25) * 2.0
+        );
+
+        let tissue = clamp(
+            tissueNoise * 0.65
+            + fineTexture * 0.24
+            + folds * 0.055,
+            0.0,
+            1.0
+        );
+
+        let darkFlesh = vec3f(
+            0.012,
+            0.0015,
+            0.005
+        );
+
+        let deepMaroon = vec3f(
+            0.095,
+            0.006,
+            0.021
+        );
+
+        let muscleRed = vec3f(
+            0.32,
+            0.022,
+            0.055
+        );
+
+        let fleshColor = mix(
+            darkFlesh,
+            deepMaroon,
+            smoothstep(-0.9, 0.8, d)
+        );
+
+        let organicColor = mix(
+            fleshColor,
+            muscleRed,
+            tissue * 0.48
+        );
+
+        var outputColor = organicColor * (
+            0.35 + diffuse * 0.75
+        );
+
+        outputColor += vec3f(
+            0.23,
+            0.018,
+            0.045
+        ) * broadSpecular * 0.45;
+
+        outputColor += vec3f(
+            0.8,
+            0.12,
+            0.2
+        ) * specular * 0.48;
+
+        let vessels = vascularField(
+            screenUV * 1.65,
+            time
+        );
+
+        let vesselGlow = vessels.x;
+        let vesselBody = vessels.y;
+        let bloodPulse = vessels.z;
+
+        let arteryColor = mix(
+            vec3f(0.028, 0.001, 0.006),
+            vec3f(0.29, 0.008, 0.035),
+            0.35 + bloodPulse * 0.65
+        );
+
+        outputColor = mix(
+            outputColor,
+            arteryColor,
+            vesselGlow * 0.76
+        );
+
+        outputColor += vec3f(
+            0.42,
+            0.012,
+            0.045
+        ) * vesselBody * heartbeat * 0.3;
+
+        outputColor += vec3f(
+            0.85,
+            0.07,
+            0.14
+        ) * bloodPulse * 0.36;
+
+        let capillaryNoise = noise(
+            screenUV * 38.0 + vec2f(time * 0.16, -time * 0.11)
+        );
+
+        let capillary = smoothstep(
+            0.67,
+            0.9,
+            capillaryNoise
+        );
+
+        outputColor += vec3f(
+            0.18,
+            0.006,
+            0.026
+        ) * capillary * 0.32;
+
+        let droplets = bloodDroplets(
+            screenUV,
+            time,
+            aspect
+        );
+
+        outputColor += vec3f(
+            0.48,
+            0.006,
+            0.028
+        ) * droplets * heartbeat;
+
+        let wetHighlight = pow(
+            max(
+                0.0,
+                sin(
+                    screenUV.x * 8.0
+                    + screenUV.y * 6.0
+                    - time * 1.3
+                    + tissueNoise * 3.0
+                )
+            ),
+            12.0
+        );
+
+        outputColor += vec3f(
+            0.65,
+            0.11,
+            0.17
+        ) * wetHighlight * 0.12;
+
+        let centerGlow = exp(
+            -length(screenUV * vec2f(0.8, 1.2)) * 1.5
+        );
+
+        outputColor += vec3f(
+            0.09,
+            0.002,
+            0.015
+        ) * centerGlow * heartbeat;
+
+        let vignette = smoothstep(
+            1.55,
+            0.18,
+            length(screenUV)
+        );
+
+        outputColor *= vignette;
+
+        let grain = hash21(
+            floor(pos.xy * 0.7) + floor(time * 12.0)
+        );
+
+        outputColor += vec3f(
+            0.018,
+            0.003,
+            0.005
+        ) * (grain - 0.5);
+
+        outputColor = tanhVec3(
+            outputColor * 1.65
+        );
+
+        return vec4f(
+            outputColor,
+            1.0
+        );
+    }
+}
