@@ -1,0 +1,591 @@
+/**
+ * @name Happy Monster
+ * @description Animated bouncing monster, bubbles and apples with day/night cycle.
+ * @author Toxin.Zero
+ * @version 1.3.6
+ * @mode dark
+ * @source https://www.shadertoy.com/user/iq
+ * @license Copyright (c) 2019 Inigo Quilez (Happy Jumping), shared for educational use only
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(8 11 8 / 20%);
+    --bg-secondary: rgb(10 14 9 / 15%);
+    --bg-primary: rgb(12 16 10 / 10%);
+
+    --bg-elevated: rgb(11 15 10 / 95%);
+    --modal-background: rgb(9 12 8 / 97%);
+
+    --accent-color: #9be04a;
+    --text-normal: #ffffff;
+    --text-muted: #cad6c2;
+
+    --ui-border-color: rgb(155 224 74 / 22%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #11190d;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-modifier-hover: rgb(155 224 74 / 12%);
+    --background-modifier-active: rgb(155 224 74 / 18%);
+    --background-modifier-selected: rgb(155 224 74 / 22%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #f3ffe9;
+    --header-secondary: #cad6c2;
+    --text-link: #b7ee76;
+
+    --channels-default: #cad6c2;
+    --channel-icon: #9bbd78;
+
+    --interactive-normal: #dce8d2;
+    --interactive-hover: #ffffff;
+    --interactive-active: #b7ee76;
+    --interactive-muted: #728367;
+
+    --button-filled-brand-background: #648e3b;
+    --button-filled-brand-background-hover: #80ae4c;
+    --button-filled-brand-background-active: #4b702d;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #648e3b;
+    --control-primary-background-hover: #80ae4c;
+    --control-primary-background-active: #4b702d;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(12 22 10 / 88%);
+    --input-background: rgb(12 22 10 / 88%);
+
+    --scrollbar-thin-thumb: #648e3b;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #648e3b;
+    --scrollbar-auto-track: #11190d;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #80ae4c;
+    --brand-experiment-600: #4b702d;
+}
+
+@shader background {
+    struct MapSample {
+        sdf: vec4f,
+        href: f32,
+        hsha: f32,
+    };
+
+    fn wrap_mod1(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn smin_f(a: f32, b: f32, k: f32) -> f32 {
+        let safe_k = max(k, 1e-5);
+        let h = max(safe_k - abs(a - b), 0.0);
+        return min(a, b) - h * h * 0.25 / safe_k;
+    }
+
+    fn smin_v2(a: vec2f, b: vec2f, k: f32) -> vec2f {
+        let safe_k = max(k, 1e-5);
+        let h = clamp(0.5 + 0.5 * (b.x - a.x) / safe_k, 0.0, 1.0);
+        return mix(b, a, vec2f(h)) - vec2f(safe_k * h * (1.0 - h));
+    }
+
+    fn smax_f(a: f32, b: f32, k: f32) -> f32 {
+        let safe_k = max(k, 1e-5);
+        let h = max(safe_k - abs(a - b), 0.0);
+        return max(a, b) + h * h * 0.25 / safe_k;
+    }
+
+    fn sd_sphere(p: vec3f, s: f32) -> f32 {
+        return length(p) - s;
+    }
+
+    fn sd_ellipsoid(p: vec3f, r: vec3f) -> f32 {
+        let safe_r = max(r, vec3f(1e-5));
+        let k0 = length(p / safe_r);
+        let k1 = length(p / (safe_r * safe_r));
+        return k0 * (k0 - 1.0) / max(k1, 1e-6);
+    }
+
+    fn sd_stick(p: vec3f, a: vec3f, b: vec3f, r1: f32, r2: f32) -> vec2f {
+        let pa = p - a;
+        let ba = b - a;
+        let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+        let radius = mix(r1, r2, h * h * (3.0 - 2.0 * h));
+        return vec2f(length(pa - ba * h) - radius, h);
+    }
+
+    fn op_u(d1: vec4f, d2: vec4f) -> vec4f {
+        return select(d2, d1, d1.x < d2.x);
+    }
+
+    fn sign_f(x: f32) -> f32 {
+        return select(0.0, select(-1.0, 1.0, x > 0.0), x != 0.0);
+    }
+
+    // GLSL mat2x2(a, b, c, d) has columns (a, b) and (c, d)
+    fn glsl_mat2(a: f32, b: f32, c: f32, d: f32) -> mat2x2<f32> {
+        return mat2x2<f32>(vec2f(a, b), vec2f(c, d));
+    }
+
+    // 0.0 = full day (light blue sky), 1.0 = full night (black sky)
+    fn get_night_factor(iTime: f32) -> f32 {
+        // Full cycle every ~48s: ~20s day, ~6s dusk, ~16s night, ~6s dawn
+        let cycle = wrap_mod1(iTime * 0.13, 6.2831853);
+        let sun_alt = sin(cycle);
+        return smoothstep(0.25, -0.35, sun_alt);
+    }
+
+    fn star_field(rd: vec3f, iTime: f32) -> f32 {
+        if (rd.y <= 0.02) {
+            return 0.0;
+        }
+        let dir = normalize(vec3f(rd.x, max(rd.y, 0.02), rd.z));
+        let grid_uv = dir.xz / (dir.y + 0.35) * 42.0;
+        let cell = floor(grid_uv);
+        let f = fract(grid_uv) - 0.5;
+        let rnd = fract(sin(dot(cell, vec2f(127.1, 311.7))) * 43758.5453);
+        let star_mask = smoothstep(0.975, 0.996, rnd);
+        let twinkle = 0.65 + 0.35 * sin(iTime * 2.5 + rnd * 62.83);
+        let dist = length(f);
+        let dot_val = smoothstep(0.22, 0.02, dist);
+        return star_mask * dot_val * twinkle * smoothstep(0.02, 0.35, rd.y);
+    }
+
+    fn map_scene(pos: vec3f, atime: f32, iTime: f32) -> MapSample {
+        var out_m: MapSample;
+        out_m.href = 0.0;
+        out_m.hsha = 1.0;
+
+        let t1 = fract(atime);
+        let t4 = abs(fract(atime * 0.5) - 0.5) / 0.5;
+
+        let p = 4.0 * t1 * (1.0 - t1);
+        let pp = 4.0 * (1.0 - 2.0 * t1);
+
+        // Raised base Y so the monster stands higher and feet rest on the ground
+        let cen = vec3f(
+            0.5 * (-1.0 + 2.0 * t4),
+            pow(max(p, 0.0), 2.0 - p) + 0.19,
+            floor(atime) + pow(max(t1, 0.0), 0.7) - 1.0
+        );
+
+        // body
+        let uu = normalize(vec2f(1.0, -pp));
+        let vv = vec2f(-uu.y, uu.x);
+
+        var sy = 0.5 + 0.5 * p;
+        let compress = 1.0 - smoothstep(0.0, 0.4, p);
+        sy = sy * (1.0 - compress) + compress;
+        let sz = 1.0 / max(sy, 1e-4);
+
+        var q = pos - cen;
+        let rot = -0.25 * (-1.0 + 2.0 * t4);
+        let rc = cos(rot);
+        let rs = sin(rot);
+        let q_xy = glsl_mat2(rc, rs, -rs, rc) * q.xy;
+        q.x = q_xy.x;
+        q.y = q_xy.y;
+
+        var r = q;
+        out_m.href = q.y;
+
+        let original_yz = q.yz;
+        q.y = dot(uu, original_yz);
+        q.z = dot(vv, original_yz);
+
+        let deli = sd_ellipsoid(q, vec3f(0.25, 0.25 * sy, 0.25 * sz));
+        var res = vec4f(deli, 2.0, 0.0, 1.0);
+
+        // ground
+        var fh = -0.1 - 0.05 * (sin(pos.x * 2.0) + sin(pos.z * 2.0));
+        let t5f = fract(atime + 0.05);
+        let t5i = floor(atime + 0.05);
+        let bt4 = abs(fract(t5i * 0.5) - 0.5) / 0.5;
+        let bcen = vec2f(0.5 * (-1.0 + 2.0 * bt4), t5i + pow(max(t5f, 0.0), 0.7) - 1.0);
+
+        let k = length(pos.xz - bcen);
+        let tt = t5f * 15.0 - 6.2831 - k * 3.0;
+        fh -= 0.1 * exp(-k * k) * sin(tt) * exp(-max(tt, 0.0) / 2.0) * smoothstep(0.0, 0.01, t5f);
+        var d = pos.y - fh;
+
+        // bubbles
+        let vp_bub = vec3f(
+            wrap_mod1(abs(pos.x), 3.0) - 1.5,
+            pos.y,
+            wrap_mod1(pos.z + 1.5, 3.0) - 1.5
+        );
+        let id_bub = vec2f(floor(pos.x / 3.0), floor((pos.z + 1.5) / 3.0));
+        let fid = id_bub.x * 11.1 + id_bub.y * 31.7;
+        let fy = fract(fid * 1.312 + atime * 0.1);
+        let y = -1.0 + 4.0 * fy;
+        var rad = vec3f(0.7, 1.0 + 0.5 * sin(fid), 0.7);
+        rad -= vec3f(0.1 * (sin(pos.x * 3.0) + sin(pos.y * 4.0) + sin(pos.z * 5.0)));
+        let siz = 4.0 * fy * (1.0 - fy);
+        var d2 = sd_ellipsoid(vp_bub - vec3f(0.5, y, 0.0), max(siz * rad, vec3f(1e-4)));
+
+        d2 -= 0.03 * smoothstep(-1.0, 1.0, sin(18.0 * pos.x) + sin(18.0 * pos.y) + sin(18.0 * pos.z));
+        d2 *= 0.6;
+        d2 = min(d2, 2.0);
+        d = smin_f(d, d2, 0.32);
+
+        if (d < res.x) {
+            res = vec4f(d, 1.0, 0.0, 1.0);
+            out_m.hsha = sqrt(max(siz, 0.0));
+        }
+
+        // rest of body
+        if (deli - 1.0 < res.x) {
+            let t2 = fract(atime + 0.8);
+            let p2 = 0.5 - 0.5 * cos(6.2831 * t2);
+            r.z += 0.05 - 0.2 * p2;
+            r.y += 0.2 * sy - 0.2;
+            let sq = vec3f(abs(r.x), r.y, r.z);
+
+            // head
+            var h = r;
+            var hr = sin(0.791 * atime);
+            hr = 0.7 * sign_f(hr) * smoothstep(0.5, 0.7, abs(hr));
+            let h_xz = glsl_mat2(cos(hr), sin(hr), -sin(hr), cos(hr)) * h.xz;
+            h.x = h_xz.x;
+            h.z = h_xz.y;
+            let hq = vec3f(abs(h.x), h.y, h.z);
+
+            let dh1 = sd_ellipsoid(h - vec3f(0.0, 0.20, 0.02), vec3f(0.08, 0.2, 0.15));
+            let dh2 = sd_sphere(h - vec3f(0.0, 0.21, -0.1), 0.2);
+            let dh = smin_f(dh1, dh2, 0.1);
+            res.x = smin_f(res.x, dh, 0.1);
+
+            // belly wrinkles
+            let yy = r.y - 0.02 - 2.5 * r.x * r.x;
+            res.x += 0.001 * sin(yy * 120.0) * (1.0 - smoothstep(0.0, 0.1, abs(yy)));
+
+            // arms
+            let arms = sd_stick(
+                sq,
+                vec3f(0.18 - 0.06 * hr * sign_f(r.x), 0.2, -0.05),
+                vec3f(0.3 + 0.1 * p2, -0.2 + 0.3 * p2, -0.15),
+                0.03,
+                0.06
+            );
+            let arm_k = 0.01 + 0.04 * (1.0 - arms.y) * (1.0 - arms.y) * (1.0 - arms.y);
+            let res_xz_arm = smin_v2(res.xz, arms, arm_k);
+            res.x = res_xz_arm.x;
+            res.z = res_xz_arm.y;
+
+            // ears
+            let t3 = fract(atime + 0.9);
+            let p3 = 4.0 * t3 * (1.0 - t3);
+            let ear = sd_stick(
+                hq,
+                vec3f(0.15, 0.32, -0.05),
+                vec3f(0.2 + 0.05 * p3, 0.2 + 0.2 * p3, -0.07),
+                0.01,
+                0.04
+            );
+            let res_xz_ear = smin_v2(res.xz, ear, 0.01);
+            res.x = res_xz_ear.x;
+            res.z = res_xz_ear.y;
+
+            // mouth
+            let dm = sd_ellipsoid(h - vec3f(0.0, 0.15 + 4.0 * hq.x * hq.x, 0.15), vec3f(0.1, 0.04, 0.2));
+            res.w = 0.3 + 0.7 * clamp(dm * 150.0, 0.0, 1.0);
+            res.x = smax_f(res.x, -dm, 0.03);
+
+            // legs (anchored higher so feet touch ground cleanly)
+            let t6 = cos(6.2831 * (atime * 0.5 + 0.25));
+            let ccc = cos(1.57 * t6 * sign_f(r.x));
+            let sss = sin(1.57 * t6 * sign_f(r.x));
+            var leg_base = vec3f(0.12, -0.03, -0.1);
+            leg_base.y -= 0.08 / max(sy, 1e-4);
+            let legs = sd_stick(sq, leg_base, leg_base + vec3f(0.2, -ccc, sss) * 0.18, 0.04, 0.07);
+            let res_xz_leg = smin_v2(res.xz, legs, 0.07);
+            res.x = res_xz_leg.x;
+            res.z = res_xz_leg.y;
+
+            // eye
+            let blink = pow(max(0.5 + 0.5 * sin(2.1 * iTime), 0.0), 20.0);
+            let eyeball = sd_sphere(hq - vec3f(0.08, 0.27, 0.06), 0.065 + 0.02 * blink);
+            res.x = smin_f(res.x, eyeball, 0.03);
+
+            var cq = hq - vec3f(0.1, 0.34, 0.08);
+            let cq_xy = glsl_mat2(0.8, 0.6, -0.6, 0.8) * cq.xy;
+            cq.x = cq_xy.x;
+            cq.y = cq_xy.y;
+            let de = sd_ellipsoid(cq, vec3f(0.06, 0.03, 0.03));
+            res.x = smin_f(res.x, de, 0.03);
+
+            let eo = 1.0 - 0.5 * smoothstep(0.01, 0.04, length((hq.xy - vec2f(0.095, 0.285)) * vec2f(1.0, 1.1)));
+            res = op_u(res, vec4f(sd_sphere(hq - vec3f(0.08, 0.28, 0.08), 0.060), 3.0, 0.0, eo));
+            res = op_u(res, vec4f(sd_sphere(hq - vec3f(0.075, 0.28, 0.102), 0.0395), 4.0, 0.0, 1.0));
+        }
+
+        // candy
+        if (pos.y - 1.0 < res.x) {
+            let fs: f32 = 5.0;
+            let qos = fs * vec3f(pos.x, pos.y - fh, pos.z);
+            let id_c = vec2f(floor(qos.x + 0.5), floor(qos.z + 0.5));
+            var vp_c = vec3f(fract(qos.x + 0.5) - 0.5, qos.y, fract(qos.z + 0.5) - 0.5);
+            vp_c.x += 0.1 * cos(id_c.x * 130.143 + id_c.y * 120.372 + 0.0);
+            vp_c.z += 0.1 * cos(id_c.x * 130.143 + id_c.y * 120.372 + 2.0);
+            let den = sin(id_c.x * 0.1 + sin(id_c.y * 0.091)) + sin(id_c.y * 0.1);
+            let fid_c = id_c.x * 0.143 + id_c.y * 0.372;
+            let ra = smoothstep(0.0, 0.1, den * 0.1 + fract(fid_c) - 0.95);
+            let dc = sd_sphere(vp_c, 0.35 * ra) / fs;
+            if (dc < res.x) {
+                res = vec4f(dc, 5.0, qos.y, 1.0);
+            }
+        }
+
+        out_m.sdf = res;
+        return out_m;
+    }
+
+    fn raycast_scene(ro: vec3f, rd: vec3f, time: f32, iTime: f32) -> vec4f {
+        var res = vec4f(-1.0, -1.0, 0.0, 1.0);
+        let tmin: f32 = 0.5;
+        var tmax: f32 = 20.0;
+
+        if (abs(rd.y) > 1e-6) {
+            let tp = (3.4 - ro.y) / rd.y;
+            if (tp > 0.0) {
+                tmax = min(tmax, tp);
+            }
+        }
+
+        var t = tmin;
+        for (var i: i32 = 0; i < 256; i++) {
+            if (t >= tmax) {
+                break;
+            }
+            let h = map_scene(ro + rd * t, time, iTime).sdf;
+            if (abs(h.x) < (0.0005 * t)) {
+                res = vec4f(t, h.yzw);
+                break;
+            }
+            t += h.x;
+        }
+
+        return res;
+    }
+
+    fn calc_soft_shadow(ro: vec3f, rd: vec3f, time: f32, iTime: f32) -> f32 {
+        var res: f32 = 1.0;
+        var tmax: f32 = 12.0;
+
+        if (abs(rd.y) > 1e-6) {
+            let tp = (3.4 - ro.y) / rd.y;
+            if (tp > 0.0) {
+                tmax = min(tmax, tp);
+            }
+        }
+
+        var t: f32 = 0.02;
+        for (var i: i32 = 0; i < 50; i++) {
+            if (t > tmax) {
+                break;
+            }
+            let m = map_scene(ro + rd * t, time, iTime);
+            let h = m.sdf.x;
+            res = min(res, mix(1.0, 16.0 * h / max(t, 1e-5), m.hsha));
+            t += clamp(h, 0.05, 0.40);
+            if (res < 0.005) {
+                break;
+            }
+        }
+
+        return clamp(res, 0.0, 1.0);
+    }
+
+    fn calc_normal(pos: vec3f, time: f32, iTime: f32) -> vec3f {
+        var n = vec3f(0.0);
+        for (var i: i32 = 0; i < 4; i++) {
+            let ex = f32(((i + 3) >> 1) & 1);
+            let ey = f32((i >> 1) & 1);
+            let ez = f32(i & 1);
+            let e = 0.5773 * (2.0 * vec3f(ex, ey, ez) - vec3f(1.0));
+            n += e * map_scene(pos + 0.001 * e, time, iTime).sdf.x;
+        }
+        return normalize(n);
+    }
+
+    fn calc_occlusion(pos: vec3f, nor: vec3f, time: f32, iTime: f32) -> f32 {
+        var occ: f32 = 0.0;
+        var sca: f32 = 1.0;
+        for (var i: i32 = 0; i < 5; i++) {
+            let h = 0.01 + 0.11 * f32(i) / 4.0;
+            let opos = pos + h * nor;
+            let d = map_scene(opos, time, iTime).sdf.x;
+            occ += (h - d) * sca;
+            sca *= 0.95;
+        }
+        return clamp(1.0 - 2.0 * occ, 0.0, 1.0);
+    }
+
+    fn render_scene(ro: vec3f, rd: vec3f, time: f32, iTime: f32) -> vec3f {
+        let night = get_night_factor(iTime);
+        let day = 1.0 - night;
+
+        let day_sky_top = vec3f(0.5, 0.8, 0.9) - vec3f(max(rd.y, 0.0) * 0.5);
+        let night_sky_top = vec3f(0.005, 0.008, 0.018) + vec3f(max(rd.y, 0.0) * 0.012, max(rd.y, 0.0) * 0.018, max(rd.y, 0.0) * 0.04);
+        var col = mix(day_sky_top, night_sky_top, vec3f(night));
+
+        let safe_ry = select(rd.y, 1e-5, abs(rd.y) < 1e-5);
+        var uv = 1.5 * rd.xz / safe_ry;
+        var cl = 1.0 * (sin(uv.x) + sin(uv.y));
+        uv = (glsl_mat2(0.8, 0.6, -0.6, 0.8) * 2.1) * uv;
+        cl += 0.5 * (sin(uv.x) + sin(uv.y));
+        let cloud_band = 0.1 * (-1.0 + 2.0 * smoothstep(-0.1, 0.1, cl - 0.4));
+        col += vec3f(cloud_band) * mix(1.0, 0.08, night);
+
+        let day_horizon = vec3f(0.5, 0.7, 0.9);
+        let night_horizon = vec3f(0.01, 0.016, 0.032);
+        col = mix(col, mix(day_horizon, night_horizon, vec3f(night)), vec3f(exp(-10.0 * max(rd.y, 0.0))));
+
+        // Stars appear as the sky darkens at night
+        let stars = star_field(rd, iTime) * night * night;
+        col += vec3f(stars * 0.85, stars * 0.9, stars);
+
+        let res = raycast_scene(ro, rd, time, iTime);
+        if (res.y > -0.5) {
+            let t = res.x;
+            let pos = ro + t * rd;
+            let nor = calc_normal(pos, time, iTime);
+            let ref_dir = reflect(rd, nor);
+            var focc = res.w;
+            var ks: f32 = 1.0;
+            var mat_col = vec3f(0.2);
+
+            if (res.y > 4.5) {
+                mat_col = vec3f(0.14, 0.048, 0.0);
+                let id_p = floor(5.0 * pos.xz + vec2f(0.5));
+                mat_col += 0.036 * cos(vec3f(id_p.x * 11.1 + id_p.y * 37.341) + vec3f(0.0, 1.0, 2.0));
+                mat_col = max(mat_col, vec3f(0.0));
+                focc = clamp(4.0 * res.z, 0.0, 1.0);
+            } else if (res.y > 3.5) {
+                mat_col = vec3f(0.0);
+            } else if (res.y > 2.5) {
+                mat_col = vec3f(0.4);
+            } else if (res.y > 1.5) {
+                let first_m = map_scene(pos, time, iTime);
+                mat_col = mix(vec3f(0.144, 0.09, 0.0036), vec3f(0.36, 0.1, 0.04), vec3f(res.z * res.z));
+                mat_col = mix(
+                    mat_col,
+                    vec3f(0.14, 0.09, 0.06) * 2.0,
+                    vec3f((1.0 - res.z) * smoothstep(-0.15, 0.15, -first_m.href))
+                );
+            } else {
+                mat_col = vec3f(0.05, 0.09, 0.02);
+                let f = 0.2 * (-1.0 + 2.0 * smoothstep(-0.2, 0.2, sin(18.0 * pos.x) + sin(18.0 * pos.y) + sin(18.0 * pos.z)));
+                mat_col += f * vec3f(0.06, 0.06, 0.02);
+                ks = 0.5 + pos.y * 0.15;
+
+                let step_parity = wrap_mod1(floor(pos.z + 0.5), 2.0) * 2.0 - 1.0;
+                let mp = vec2f(pos.x - 0.5 * step_parity, fract(pos.z + 0.5) - 0.5);
+                var mark = 1.0 - smoothstep(0.1, 0.5, length(mp));
+                mark *= smoothstep(0.0, 0.1, floor(time) - floor(pos.z + 0.5));
+                mat_col *= mix(vec3f(1.0), vec3f(0.5, 0.5, 0.4), vec3f(mark));
+                ks *= 1.0 - 0.5 * mark;
+            }
+
+            let occ = calc_occlusion(pos, nor, time, iTime) * focc;
+            let fre = clamp(1.0 + dot(nor, rd), 0.0, 1.0);
+
+            let sun_lig = normalize(vec3f(0.6, 0.35, 0.5));
+            let sun_dif = clamp(dot(nor, sun_lig), 0.0, 1.0);
+            let sun_hal = normalize(sun_lig - rd);
+            let sun_sha = calc_soft_shadow(pos, sun_lig, time, iTime);
+            let sun_spe = ks * pow(max(dot(nor, sun_hal), 0.0), 8.0) * sun_dif * (0.04 + 0.96 * pow(max(1.0 + dot(sun_hal, rd), 0.0), 5.0));
+            let sky_dif = sqrt(clamp(0.5 + 0.5 * nor.y, 0.0, 1.0));
+            let sky_spe = ks * smoothstep(0.0, 0.5, ref_dir.y) * (0.04 + 0.96 * pow(fre, 4.0));
+            let bou_dif = sqrt(clamp(0.1 - 0.9 * nor.y, 0.0, 1.0)) * clamp(1.0 - 0.1 * pos.y, 0.0, 1.0);
+            let bac_dif = clamp(0.1 + 0.9 * dot(nor, normalize(vec3f(-sun_lig.x, 0.0, -sun_lig.z))), 0.0, 1.0);
+            let sss_dif = fre * sky_dif * (0.25 + 0.75 * sun_dif * sun_sha);
+
+            let sha_tint = vec3f(sun_sha, sun_sha * sun_sha * 0.5 + 0.5 * sun_sha, sun_sha * sun_sha);
+
+            // Scale directional & sky light between bright daytime and low-light night
+            let sun_col = mix(vec3f(8.10, 6.00, 4.20), vec3f(0.35, 0.45, 0.85), vec3f(night));
+            let sky_col = mix(vec3f(0.50, 0.70, 1.00), vec3f(0.04, 0.07, 0.16), vec3f(night));
+            let bou_col = mix(vec3f(0.20, 0.70, 0.10), vec3f(0.02, 0.07, 0.03), vec3f(night));
+            let bac_col = mix(vec3f(0.45, 0.35, 0.25), vec3f(0.05, 0.06, 0.10), vec3f(night));
+            let sss_col = mix(vec3f(3.25, 2.75, 2.50), vec3f(0.25, 0.30, 0.45), vec3f(night));
+
+            var lin = vec3f(0.0);
+            lin += sun_dif * sun_col * sha_tint;
+            lin += sky_dif * sky_col * occ;
+            lin += bou_dif * bou_col * occ;
+            lin += bac_dif * bac_col * occ;
+            lin += sss_dif * sss_col * occ;
+
+            var shaded = mat_col * lin;
+            let spe_col = mix(vec3f(9.90, 8.10, 6.30), vec3f(0.55, 0.70, 1.20), vec3f(night));
+            shaded += vec3f(sun_spe) * spe_col * sun_sha;
+            shaded += vec3f(sky_spe) * vec3f(0.20, 0.30, 0.65) * occ * occ * mix(1.0, 0.25, night);
+
+            shaded = pow(max(shaded, vec3f(0.0)), vec3f(0.8, 0.9, 1.0));
+            let fog_col = mix(vec3f(0.5, 0.7, 0.9), vec3f(0.008, 0.012, 0.025), vec3f(night));
+            col = mix(shaded, fog_col, vec3f(1.0 - exp(-0.0001 * t * t * t)));
+        }
+
+        return col;
+    }
+
+    fn set_camera_look(ro: vec3f, ta: vec3f, cr: f32) -> mat3x3<f32> {
+        let cw = normalize(ta - ro);
+        let cp = vec3f(sin(cr), cos(cr), 0.0);
+        let cu = normalize(cross(cw, cp));
+        let cv = cross(cu, cw);
+        return mat3x3<f32>(cu, cv, cw);
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos_in: vec4f
+    ) -> @location(0) vec4f {
+        let res = sunbird.resolution;
+        let iTime = sunbird.time;
+
+        let fragCoord = vec2f(pos_in.x, res.y - pos_in.y);
+        let min_dim = max(min(res.x, res.y), 1.0);
+        let p = (-res + 2.0 * fragCoord) / min_dim;
+
+        let time = (iTime - 2.6) * 0.9;
+
+        let cl = sin(0.5 * time);
+        let an = 1.57 + 0.7 * sin(0.15 * time);
+        var ta = vec3f(0.0, 0.65, -0.6 + time * 1.0 - 0.4 * cl);
+        var ro = ta + vec3f(1.3 * cos(an), -0.250, 1.3 * sin(an));
+
+        let ti_raw = fract(time - 0.15);
+        let ti = 4.0 * ti_raw * (1.0 - ti_raw);
+        ta.y += 0.15 * ti * ti * (3.0 - 2.0 * ti) * smoothstep(0.4, 0.9, cl);
+
+        let t4 = abs(fract(time * 0.5) - 0.5) / 0.5;
+        let bou = -1.0 + 2.0 * t4;
+        ro += 0.06 * sin(time * 12.0 + vec3f(0.0, 2.0, 4.0)) * smoothstep(0.85, 1.0, abs(bou));
+
+        let ca = set_camera_look(ro, ta, 0.0);
+        let rd = ca * normalize(vec3f(p, 1.8));
+
+        var col = render_scene(ro, rd, time, iTime);
+        col *= vec3f(1.11, 0.89, 0.79);
+        col = 1.35 * col / (vec3f(1.0) + col);
+        col = pow(max(col, vec3f(0.0)), vec3f(0.4545));
+
+        col = clamp(col, vec3f(0.0), vec3f(1.0));
+        col = col * col * (vec3f(3.0) - 2.0 * col);
+
+        let q = fragCoord / max(res, vec2f(1.0));
+        let vig = 0.5 + 0.5 * pow(max(16.0 * q.x * q.y * (1.0 - q.x) * (1.0 - q.y), 0.0), 0.25);
+        col *= vig;
+
+        col = clamp(col, vec3f(0.0), vec3f(1.0));
+        col = mix(col, vec3f(0.02, 0.035, 0.02), 0.22);
+
+        return vec4f(col, 1.0);
+    }
+}
