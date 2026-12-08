@@ -1,0 +1,492 @@
+/**
+ * @name 4th Dimension Plus
+ * @description Immersive fourth-dimensional fractal with slowly cycling rainbow colours, RGB illumination, glowing edges, atmospheric bloom and cinematic camera movement.
+ * @author Toxin.Zero
+ * @tags fractal, psychedelic
+ * @version 2.1.2
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(5 7 15 / 16%);
+    --bg-secondary: rgb(7 9 19 / 13%);
+    --bg-primary: rgb(8 11 22 / 10%);
+
+    --bg-elevated: rgb(8 10 20 / 95%);
+    --modal-background: rgb(6 8 17 / 97%);
+
+    --accent-color: #b66cff;
+    --text-normal: #ffffff;
+    --text-muted: #c4c9e8;
+
+    --ui-border-color: rgb(160 105 255 / 28%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #101020;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-modifier-hover: rgb(160 105 255 / 12%);
+    --background-modifier-active: rgb(160 105 255 / 18%);
+    --background-modifier-selected: rgb(160 105 255 / 23%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #c4c9e8;
+    --text-link: #d29aff;
+
+    --channels-default: #c4c9e8;
+    --channel-icon: #ad8bdf;
+
+    --interactive-normal: #ded8f5;
+    --interactive-hover: #ffffff;
+    --interactive-active: #d29aff;
+    --interactive-muted: #77718d;
+
+    --button-filled-brand-background: #7944b5;
+    --button-filled-brand-background-hover: #9c60dd;
+    --button-filled-brand-background-active: #62348f;
+    --button-filled-brand-text: #ffffff;
+
+    --channeltextarea-background: rgb(12 10 27 / 88%);
+    --input-background: rgb(12 10 27 / 88%);
+
+    --scrollbar-thin-thumb: #8954bd;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #8954bd;
+    --scrollbar-auto-track: #101020;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #b66cff;
+    --brand-experiment-600: #8744c5;
+}
+
+@shader background {
+    fn hsv_to_rgb(hsv: vec3f) -> vec3f {
+        let h = fract(hsv.x);
+        let p = abs(
+            fract(
+                vec3f(h) + vec3f(0.0, 0.6666667, 0.3333333)
+            ) * 6.0 - vec3f(3.0)
+        );
+
+        return hsv.z * mix(
+            vec3f(1.0),
+            clamp(p - vec3f(1.0), vec3f(0.0), vec3f(1.0)),
+            vec3f(hsv.y)
+        );
+    }
+
+    fn rainbow_color(hue: f32, saturation: f32, brightness: f32) -> vec3f {
+        return hsv_to_rgb(vec3f(fract(hue), saturation, brightness));
+    }
+
+    fn hue_rotate(color: vec3f, angle: f32) -> vec3f {
+        let c = cos(angle);
+        let s = sin(angle);
+
+        let r =
+            (0.299 + 0.701 * c + 0.168 * s) * color.r
+            + (0.587 - 0.587 * c + 0.330 * s) * color.g
+            + (0.114 - 0.114 * c - 0.497 * s) * color.b;
+
+        let g =
+            (0.299 - 0.299 * c - 0.328 * s) * color.r
+            + (0.587 + 0.413 * c + 0.035 * s) * color.g
+            + (0.114 - 0.114 * c + 0.292 * s) * color.b;
+
+        let b =
+            (0.299 - 0.300 * c + 1.250 * s) * color.r
+            + (0.587 - 0.588 * c - 1.050 * s) * color.g
+            + (0.114 + 0.886 * c - 0.203 * s) * color.b;
+
+        return max(vec3f(r, g, b), vec3f(0.0));
+    }
+
+    fn env_light(n: vec3f, l: vec3f, c: vec3f, hue: f32) -> vec3f {
+        let grad = mix(
+            vec3f(0.025, 0.018, 0.065),
+            vec3f(0.28, 0.38, 0.72),
+            smoothstep(-0.4, 0.9, n.y)
+        );
+
+        let diffuse = max(dot(n, l), 0.0);
+        let spec = c * pow(diffuse, 24.0) * 3.5;
+
+        let rgb = rainbow_color(hue / 6.2831853, 0.88, 1.0);
+
+        return grad
+            + spec
+            + rgb * pow(diffuse, 8.0) * 0.34;
+    }
+
+    fn wrap_mod(x: vec3f, y: f32) -> vec3f {
+        return x - y * floor(x / y);
+    }
+
+    fn fold_mod(x: vec3f, y: f32) -> vec3f {
+        return x - y * floor(x / y);
+    }
+
+    fn main_rainbow(uv: vec2f, time: f32, glow: f32) -> vec3f {
+        let cycle = fract(time * 0.012);
+
+        let spatial_hue = fract(
+            cycle
+            + uv.x * 0.19
+            - uv.y * 0.10
+            + glow * 0.055
+        );
+
+        let primary = rainbow_color(spatial_hue, 0.92, 1.0);
+
+        let secondary = rainbow_color(
+            spatial_hue + 0.105,
+            0.88,
+            1.0
+        );
+
+        let wave = 0.5 + 0.5 * sin(
+            uv.x * 2.8
+            - uv.y * 1.3
+            + time * 0.012
+        );
+
+        return mix(primary, secondary, wave * 0.30);
+    }
+
+    @fragment
+    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+        let res = sunbird.resolution;
+        let iTime = sunbird.time;
+
+        let fragCoord = vec2f(pos.x, res.y - pos.y);
+        let uv = (fragCoord - 0.5 * res) / max(min(res.x, res.y), 1.0);
+
+        let aspect = res.x / max(res.y, 1.0);
+
+        let camera_orbit = iTime * 0.105;
+        let camera_breath = sin(iTime * 0.24) * 0.055;
+        let camera_tilt = sin(iTime * 0.16) * 0.10;
+
+        let rainbow_cycle = fract(iTime * 0.012);
+        let hue = iTime * 0.02199115;
+
+        let cycle_color = rainbow_color(
+            rainbow_cycle + 0.08,
+            0.78,
+            1.0
+        );
+
+        let C = mix(
+            vec3f(1.0, 0.78, 0.72),
+            cycle_color,
+            0.72
+        );
+
+        let L = normalize(vec3f(
+            0.557 + 0.12 * sin(iTime * 0.13),
+            0.658 + 0.10 * cos(iTime * 0.17),
+            -0.506
+        ));
+
+        let d = normalize(vec3f(
+            uv.x * aspect,
+            uv.y,
+            1.8
+        ));
+
+        var q = vec3f(0.0, 0.0, -1.0);
+
+        var p = vec3f(0.0);
+        var h = vec3f(0.0);
+        var n = vec3f(0.0);
+        var k = vec3f(0.0);
+        var E = vec3f(0.0);
+
+        var g: f32 = 0.0;
+        var v: f32 = 0.0;
+        var e: f32 = 0.0;
+        var R: f32 = 0.0;
+        var f: f32 = 0.0;
+        var j: f32 = 0.0;
+        var s: f32 = 0.0;
+        var stp: f32 = 0.0;
+        var t: f32 = 0.04;
+
+        let rot_zy = mat2x2<f32>(
+            vec2f(-0.41615, -0.9093),
+            vec2f(0.9093, -0.41615)
+        );
+
+        q += vec3f(
+            camera_breath * sin(camera_orbit),
+            camera_tilt,
+            camera_breath * cos(camera_orbit)
+        );
+
+        var broke_early = false;
+
+        for (var idx: i32 = 0; idx < 152; idx = idx + 1) {
+            let i = f32(idx);
+
+            if (i == 120.0) {
+                if (s < 1.0) {
+                    n = d;
+                    broke_early = true;
+                    break;
+                } else {
+                    q = h;
+                }
+            }
+
+            if (i == 124.0) {
+                let nd = dot(n, d);
+
+                let sign_nd = select(-1.0, 1.0, nd > 0.0)
+                    * select(1.0, 0.0, nd == 0.0);
+
+                n = normalize(n) * (-sign_nd);
+                q += n * 0.012;
+
+                let G = pow(clamp(g, 0.12, 1.0), 1.3);
+                let F = 0.68 * (1.0 - pow(1.0 + dot(n, d), 5.0));
+                let A = vec3f(0.8, 0.78, 0.75);
+
+                let S = (
+                    A * C * max(dot(n, L), 0.0) * 1.4 * G
+                    + C * pow(max(dot(reflect(d, n), L), 0.0), 40.0) * 1.5
+                ) * F;
+
+                let B = A * (
+                    env_light(n, L, C, hue) * 0.5
+                    + vec3f(0.1, 0.12, 0.18)
+                ) * G * G * F + S * 0.2;
+
+                let u0 = min(
+                    (floor(pow(1.0 - exp(-2.4 * B), vec3f(0.9)) * 255.0 + 0.5) + 0.498) / 255.0,
+                    vec3f(0.999999)
+                );
+
+                let u1 = (
+                    -log(1.0 - pow(u0, vec3f(1.0 / 0.9))) / 2.4 - B
+                ) / max(S, vec3f(1e-20));
+
+                stp = min(u1.x, min(u1.y, u1.z)) / 0.8;
+
+                if (stp >= 1.0) {
+                    s = 1.0;
+                    t = 1.0;
+                    broke_early = true;
+                    break;
+                }
+            }
+
+            if (i < 120.0) {
+                p = q;
+            } else if (i < 124.0) {
+                let angles = vec3f(
+                    1.57 * i + 0.8,
+                    1.57 * i + 2.34,
+                    3.14 * i + 3.14
+                );
+
+                let c_vec = cos(angles);
+
+                k = vec3f(
+                    select(0.0, select(-1.0, 1.0, c_vec.x > 0.0), c_vec.x != 0.0),
+                    select(0.0, select(-1.0, 1.0, c_vec.y > 0.0), c_vec.y != 0.0),
+                    select(0.0, select(-1.0, 1.0, c_vec.z > 0.0), c_vec.z != 0.0)
+                ) * 0.025;
+
+                p = q + k;
+            } else {
+                p = q + L * t;
+            }
+
+            v = 2.0;
+
+            let rotated_zy = rot_zy * vec2f(p.z, p.y);
+            p.z = rotated_zy.x;
+            p.y = rotated_zy.y;
+
+            R = length(vec2f(p.x, p.z));
+            let safe_R = max(R, 1e-6);
+
+            p = wrap_mod(
+                vec3f(
+                    log(safe_R) - iTime * 0.20,
+                    p.y / safe_R + R * 3.0,
+                    atan2(p.x, p.z) * v - iTime * 0.20
+                ) / 0.9,
+                v
+            ) - vec3f(1.0);
+
+            for (var m: i32 = 0; m < 9; m = m + 1) {
+                let d2 = max(dot(p, p), 1e-8);
+                e = 1.6 / d2;
+                v *= e;
+                p = fold_mod(p * e + vec3f(1.0), 2.0) - vec3f(1.0);
+            }
+
+            f = length(vec2f(p.x, p.y)) / max(v, 1e-8);
+            j = f * R;
+
+            if (i < 120.0) {
+                g += 0.01 / exp(min(f * 300.0, 80.0));
+
+                if (s < 1.0 && j < 0.002) {
+                    s = 1.0;
+                    h = q;
+                }
+
+                q += d * j * 0.7;
+            } else if (i < 124.0) {
+                n += k * j;
+            } else {
+                s = min(s, 5.0 * j / max(t, 1e-6));
+                t += clamp(j * 0.8, 0.01, 0.25);
+
+                if (s <= stp) {
+                    broke_early = true;
+                    break;
+                }
+            }
+        }
+
+        _ = broke_early;
+
+        E = env_light(n, L, C, hue);
+
+        s = 0.2 + 0.8 * s;
+        g = pow(clamp(g, 0.12, 1.0), 1.3);
+
+        if (t > 0.04) {
+            q = (
+                vec3f(0.8, 0.78, 0.75)
+                * (
+                    C * max(dot(n, L), 0.0) * s * 1.4
+                    + (E * 0.5 + vec3f(0.1, 0.12, 0.18)) * g
+                ) * g
+                + C * pow(max(dot(reflect(d, n), L), 0.0), 40.0) * s * 1.5
+            ) * 0.68 * (1.0 - pow(1.0 + dot(n, d), 5.0));
+        } else {
+            q = C * dot(E, vec3f(0.33));
+        }
+
+        var color = pow(
+            max(1.0 - exp(-2.4 * q), vec3f(0.0)),
+            vec3f(0.9)
+        );
+
+        let uv_offset = length(uv) * 0.18;
+
+        color = hue_rotate(
+            color,
+            hue * 0.35 + uv_offset
+        );
+
+        let rainbow = main_rainbow(uv, iTime, g);
+
+        let rainbow_luminance = dot(
+            rainbow,
+            vec3f(0.2126, 0.7152, 0.0722)
+        );
+
+        let spectral_multiplier = mix(
+            vec3f(0.52),
+            rainbow * 1.32 + vec3f(0.10),
+            0.72
+        );
+
+        color *= spectral_multiplier;
+
+        let glow_intensity = pow(clamp(g, 0.0, 1.0), 1.5);
+
+        let normal_length = length(n);
+        let safe_normal = n / max(normal_length, 1e-5);
+
+        let edge_glow = pow(
+            clamp(
+                1.0 - abs(dot(safe_normal, normalize(d))),
+                0.0,
+                1.0
+            ),
+            2.0
+        ) * smoothstep(0.001, 0.08, normal_length);
+
+        let inner_glow = rainbow_color(
+            rainbow_cycle + 0.24 + uv.y * 0.08,
+            0.96,
+            1.0
+        );
+
+        color += rainbow * glow_intensity * 0.28;
+        color += inner_glow * edge_glow * 0.24;
+
+        let center_glow = exp(-length(uv) * 2.2);
+
+        color += rainbow_color(
+            rainbow_cycle + 0.50,
+            0.90,
+            1.0
+        ) * center_glow * 0.13;
+
+        let outer_glow = exp(-length(uv) * 1.15);
+
+        color += rainbow * outer_glow * 0.065;
+
+        let spectral_halo = exp(
+            -abs(length(uv) - 0.32) * 8.0
+        );
+
+        color += rainbow_color(
+            rainbow_cycle + 0.70 + uv.x * 0.08,
+            0.90,
+            1.0
+        ) * spectral_halo * 0.055;
+
+        let glow_bloom = max(
+            color - vec3f(0.38),
+            vec3f(0.0)
+        );
+
+        color += glow_bloom * 0.40;
+
+        let bright_bloom = max(
+            color - vec3f(0.72),
+            vec3f(0.0)
+        );
+
+        color += bright_bloom * 0.24;
+
+        let vignette = 1.0 - smoothstep(
+            0.45,
+            1.15,
+            length(uv)
+        );
+
+        color *= 0.72 + vignette * 0.28;
+
+        color = color / (vec3f(1.0) + color * 0.68);
+
+        color = pow(
+            max(color, vec3f(0.0)),
+            vec3f(0.88)
+        );
+
+        color = mix(
+            color,
+            vec3f(0.008, 0.006, 0.025),
+            0.14
+        );
+
+        return vec4f(
+            clamp(color, vec3f(0.0), vec3f(1.0)),
+            1.0
+        );
+    }
+}
