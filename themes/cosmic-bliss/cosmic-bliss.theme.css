@@ -1,0 +1,446 @@
+/**
+ * @name Cosmic Bliss
+ * @description Cut-paper cosmic illustration shader with scalloped cloud-hills, mosaic sun, planets, stars and nebula for Discord Phoenix, just a really cozy theme.
+ * @author Toxin.Zero
+ * @tags space
+ * @version 1.1.8
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(8 8 22 / 22%);
+    --bg-secondary: rgb(10 9 26 / 16%);
+    --bg-primary: rgb(11 10 28 / 12%);
+
+    --bg-elevated: rgb(12 11 28 / 95%);
+    --modal-background: rgb(9 8 22 / 97%);
+
+    --accent-color: #f4b830;
+    --text-normal: #fff8eb;
+    --text-muted: #c8c0dc;
+
+    --ui-border-color: rgb(244 184 48 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #120f24;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(244 184 48 / 11%);
+    --background-modifier-active: rgb(244 184 48 / 17%);
+    --background-modifier-selected: rgb(244 184 48 / 22%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #fffaf0;
+    --header-secondary: #c8c0dc;
+    --text-link: #ffd066;
+
+    --channels-default: #c8c0dc;
+    --channel-icon: #a99bc9;
+
+    --interactive-normal: #e3dcf5;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ffd066;
+    --interactive-muted: #766d8f;
+
+    --button-filled-brand-background: #b87814;
+    --button-filled-brand-background-hover: #d8931d;
+    --button-filled-brand-background-active: #8b580c;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #b87814;
+    --control-primary-background-hover: #d8931d;
+    --control-primary-background-active: #8b580c;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(13 11 27 / 90%);
+    --input-background: rgb(13 11 27 / 90%);
+
+    --scrollbar-thin-thumb: #6b528c;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #6b528c;
+    --scrollbar-auto-track: #090816;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #b87814;
+    --brand-experiment-600: #8b580c;
+}
+
+@shader background {
+    const PI: f32 = 3.14159265359;
+    const SPEED: f32 = 1.0;
+
+    fn hash21(p: vec2f) -> f32 {
+        var p3 = fract(vec3f(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + vec3f(33.33));
+        return fract((p3.x + p3.y) * p3.z);
+    }
+
+    fn vnoise(p: vec2f) -> f32 {
+        let i = floor(p);
+        let f = fract(p);
+        let sm = f * f * (vec2f(3.0) - 2.0 * f);
+        return mix(
+            mix(hash21(i), hash21(i + vec2f(1.0, 0.0)), sm.x),
+            mix(hash21(i + vec2f(0.0, 1.0)), hash21(i + vec2f(1.0, 1.0)), sm.x),
+            sm.y
+        );
+    }
+
+    fn fbm(input: vec2f) -> f32 {
+        var p = input;
+        var v: f32 = 0.0;
+        var a: f32 = 0.5;
+        let m = mat2x2<f32>(
+            vec2f(0.8, -0.6),
+            vec2f(0.6, 0.8)
+        );
+        for (var i: i32 = 0; i < 4; i = i + 1) {
+            v += a * vnoise(p);
+            p = m * p * 2.03;
+            a *= 0.5;
+        }
+        return v;
+    }
+
+    fn paperTex(col: vec3f, p: vec2f, amt: f32) -> vec3f {
+        let n1 = vnoise(p * 110.0);
+        let n2 = fbm(p * 28.0);
+        let grain = (n1 * 0.55 + n2 * 0.45) - 0.5;
+        return clamp(col * (vec3f(1.0) + vec3f(amt * grain)) + vec3f(amt * 0.18 * grain), vec3f(0.0), vec3f(1.0));
+    }
+
+    fn rot(a: f32) -> mat2x2<f32> {
+        let s = sin(a);
+        let c = cos(a);
+        return mat2x2<f32>(
+            vec2f(c, s),
+            vec2f(-s, c)
+        );
+    }
+
+    fn sdStar5(input: vec2f, r: f32, rf: f32) -> f32 {
+        var p = input;
+        let k1 = vec2f(0.809016994375, -0.587785252292);
+        let k2 = vec2f(-k1.x, k1.y);
+        p.x = abs(p.x);
+        p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+        p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+        p.x = abs(p.x);
+        p.y -= r;
+        let ba = rf * vec2f(-k1.y, k1.x) - vec2f(0.0, 1.0);
+        let h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+        return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+    }
+
+    fn compositePaper(
+        bg_in: vec3f,
+        d: f32,
+        ds: f32,
+        fillCol: vec3f,
+        blur: f32,
+        sBlur: f32,
+        sDark: f32
+    ) -> vec3f {
+        let bg = mix(bg_in, bg_in * (1.0 - sDark), smoothstep(sBlur, -sBlur, ds));
+        let rimCol = fillCol + vec3f(0.055 * smoothstep(blur * 3.5, 0.0, abs(d)));
+        return mix(bg, rimCol, smoothstep(blur, -blur, d));
+    }
+
+    fn sdScallopHill(p: vec2f, ridgeY: f32, scale: f32, scroll: f32, variant: f32) -> f32 {
+        let op = vec2f(p.x * scale + scroll, (p.y - ridgeY) * scale);
+
+        let r1 = mix(0.41, 0.45, variant);
+        let r2 = mix(0.35, 0.39, 1.0 - variant);
+
+        let d1 = length(vec2f(fract(op.x) - 0.5, op.y)) - r1;
+        let d2 = length(vec2f(fract(op.x + 0.5) - 0.5, op.y + 0.05)) - r2;
+        let d3 = length(vec2f((fract(op.x * 0.5 + 0.25) - 0.5) * 2.0, op.y + 0.16)) - 0.57;
+
+        let puffs = min(min(d1, d2), d3);
+        let solidBelow = op.y + 0.05;
+        return min(puffs, solidBelow) / scale;
+    }
+
+    fn drawHillLayer(
+        p: vec2f,
+        c: vec3f,
+        ridgeY: f32,
+        scale: f32,
+        scroll: f32,
+        variant: f32,
+        paperColor: vec3f,
+        iTime: f32
+    ) -> vec3f {
+        let t = iTime * SPEED;
+        let shOff = vec2f(-0.006, 0.014);
+        let d = sdScallopHill(p, ridgeY, scale, scroll + t * 0.08, variant);
+        let ds = sdScallopHill(p - shOff, ridgeY, scale, scroll + t * 0.08, variant);
+
+        var col = paperColor * (0.85 + 0.22 * clamp((p.y - ridgeY) * 3.0 + 0.7, 0.0, 1.2));
+        col = paperTex(col, p + vec2f(variant * 3.1, scroll * 0.2), 0.16);
+        return compositePaper(c, d, ds, col, 0.0025, 0.024, 0.48);
+    }
+
+    fn drawSky(p: vec2f, fragCoord: vec2f, iTime: f32) -> vec3f {
+        var col = mix(vec3f(0.035, 0.035, 0.09), vec3f(0.06, 0.045, 0.13), smoothstep(0.2, 1.0, p.y));
+
+        let nebUV = rot(-0.55) * (p - vec2f(0.82, 0.78));
+        let band = exp(-nebUV.x * nebUV.x * 16.0) * smoothstep(0.35, 1.0, p.y);
+        let dust = fbm(p * 5.5 + vec2f(1.2, 3.4));
+        col += vec3f(0.11, 0.16, 0.34) * band * dust * 1.4;
+        col += vec3f(0.22, 0.08, 0.24) * fbm(p * 4.0 + vec2f(5.0)) * smoothstep(0.3, 0.85, p.y) * 0.45;
+
+        let gq = rot(0.6) * (p - vec2f(0.62, 0.77)) * vec2f(1.0, 2.4);
+        let gr = length(gq);
+        col += vec3f(0.85, 0.45, 0.35) * exp(-gr * 48.0) * 0.7;
+
+        let sg = floor(fragCoord * 0.5);
+        let h = hash21(sg);
+        if (h > 0.988) {
+            let f = fract(fragCoord * 0.5) - vec2f(0.5);
+            let twinkle = 0.65 + 0.35 * sin(iTime * SPEED * 2.5 + h * 100.0);
+            let star = smoothstep(0.45, 0.0, length(f)) * twinkle;
+            let sCol = mix(vec3f(0.8, 0.88, 1.0), vec3f(1.0, 0.85, 0.65), fract(h * 73.1));
+            col += sCol * star * smoothstep(0.25, 0.55, p.y);
+        }
+
+        let bgGrid = floor(p * 18.0);
+        let bh = hash21(bgGrid + vec2f(19.7));
+        if (bh > 0.93 && p.y > 0.42) {
+            let gv = fract(p * 18.0) - vec2f(0.5) - 0.25 * (vec2f(hash21(bgGrid), hash21(bgGrid + vec2f(4.2))) - vec2f(0.5));
+            let glint = exp(-length(gv) * 18.0)
+                + 0.5 * exp(-abs(gv.x) * 45.0 - abs(gv.y) * 8.0)
+                + 0.5 * exp(-abs(gv.y) * 45.0 - abs(gv.x) * 8.0);
+            col += vec3f(1.0, 0.96, 0.85) * clamp(glint, 0.0, 1.0) * 0.75;
+        }
+        return col;
+    }
+
+    fn drawSmallSphere(p: vec2f, c: vec3f, pos: vec2f, rad: f32, baseCol: vec3f) -> vec3f {
+        let sh = vec2f(0.008, -0.012);
+        let d = length(p - pos) - rad;
+        let ds = length(p - pos - sh) - rad;
+        let q = (p - pos) / rad;
+        let light = clamp(0.65 - 0.35 * q.x + 0.35 * q.y, 0.25, 1.15);
+        let col = paperTex(baseCol * light, p * 1.6, 0.22);
+        return compositePaper(c, d, ds, col, 0.002, 0.018, 0.45);
+    }
+
+    fn drawVortexMoonStar(p: vec2f, c_in: vec3f, iTime: f32) -> vec3f {
+        var c = c_in;
+        let t = iTime * SPEED;
+        let center = vec2f(0.365, 0.80);
+        let q = p - center;
+        let r = length(q);
+        let a = atan2(q.y, q.x);
+
+        let swirlWave = sin(r * 95.0 - a * 2.0 - t * 0.6);
+        let dVortex = r - (0.215 + 0.004 * sin(a * 5.0 + r * 20.0));
+        let dsVortex = length(q - vec2f(0.012, -0.015)) - 0.215;
+
+        var vCol = mix(vec3f(0.05, 0.08, 0.13), vec3f(0.13, 0.20, 0.27), 0.5 + 0.5 * swirlWave);
+        vCol *= smoothstep(0.01, 0.18, r) * 0.7 + 0.3;
+        vCol = paperTex(vCol, p, 0.2);
+        c = compositePaper(c, dVortex, dsVortex, vCol, 0.003, 0.025, 0.55);
+
+        let mq = q - vec2f(-0.025, -0.02);
+        let msh = vec2f(0.008, -0.010);
+        let dMoon = max(length(mq) - 0.112, -(length(mq - vec2f(0.036, 0.030)) - 0.096));
+        let dsMoon = max(length(mq - msh) - 0.112, -(length(mq - msh - vec2f(0.036, 0.030)) - 0.096));
+        let goldCol = paperTex(vec3f(0.95, 0.76, 0.12), p * 1.5, 0.20);
+        c = compositePaper(c, dMoon, dsMoon, goldCol, 0.002, 0.014, 0.55);
+
+        let starRot = rot(-0.18 + 0.05 * sin(t * 0.8));
+        let sq = starRot * (q - vec2f(0.005, 0.025));
+        let sqs = starRot * (q - vec2f(0.013, 0.015));
+        let dStar = sdStar5(sq, 0.068, 0.46) - 0.004;
+        let dsStar = sdStar5(sqs, 0.068, 0.46) - 0.004;
+        let starCol = paperTex(vec3f(0.98, 0.80, 0.14), p * 1.8 + vec2f(2.0), 0.22);
+        c = compositePaper(c, dStar, dsStar, starCol, 0.002, 0.014, 0.55);
+
+        c = drawSmallSphere(p, c, vec2f(0.16, 0.87), 0.024, vec3f(0.84, 0.46, 0.54));
+        c = drawSmallSphere(p, c, vec2f(0.55, 0.88), 0.022, vec3f(0.86, 0.48, 0.56));
+        return c;
+    }
+
+    fn drawRingedPlanet(p: vec2f, c_in: vec3f, pos: vec2f, rad: f32, tilt: f32) -> vec3f {
+        var c = c_in;
+        let q = rot(tilt) * (p - pos);
+        let qs = rot(tilt) * (p - pos - vec2f(0.008, -0.012));
+
+        let er = length(vec2f(q.x * 0.42, q.y * 1.55));
+        let ers = length(vec2f(qs.x * 0.42, qs.y * 1.55));
+        let dRing = abs(er - rad * 0.86) - rad * 0.16;
+        let dsRing = abs(ers - rad * 0.86) - rad * 0.16;
+
+        let ringBands = 0.78 + 0.22 * sin(er / rad * 45.0);
+        let ringCol = paperTex(vec3f(0.76, 0.62, 0.44) * ringBands, p * 2.0, 0.18);
+
+        if (q.y > 0.0) {
+            c = compositePaper(c, dRing, dsRing, ringCol * 0.85, 0.002, 0.012, 0.4);
+        }
+
+        let dBody = length(q) - rad;
+        let dsBody = length(qs) - rad;
+        let bands = sin(q.y / rad * 11.0 + 0.4 * vnoise(q * 40.0));
+        var bodyCol = mix(vec3f(0.78, 0.58, 0.34), vec3f(0.92, 0.78, 0.54), 0.5 + 0.5 * bands);
+        bodyCol *= clamp(0.8 - 0.3 * (q.x / rad) + 0.25 * (q.y / rad), 0.35, 1.15);
+        bodyCol = paperTex(bodyCol, p * 1.7, 0.18);
+        c = compositePaper(c, dBody, dsBody, bodyCol, 0.002, 0.015, 0.45);
+
+        if (q.y <= 0.0) {
+            c = compositePaper(c, dRing, dsRing, ringCol, 0.002, 0.010, 0.35);
+        }
+        return c;
+    }
+
+    fn drawJupiter(p: vec2f, c: vec3f, pos: vec2f, rad: f32, tilt: f32) -> vec3f {
+        let q = rot(tilt) * (p - pos);
+        let qs = rot(tilt) * (p - pos - vec2f(0.008, -0.012));
+
+        let dBody = length(q) - rad;
+        let dsBody = length(qs) - rad;
+
+        let uv = q / rad;
+        let z = sqrt(max(0.0, 1.0 - dot(uv, uv)));
+        let lon = atan2(uv.x, max(z, 0.05));
+
+        let spotCenter = vec2f(0.20, -0.26);
+        let dSpotVec = (uv - spotCenter) / vec2f(0.32, 0.20);
+        let spotDist = length(dSpotVec);
+
+        let deflect = 0.38 * (uv.y - spotCenter.y) * exp(-spotDist * spotDist * 1.5);
+        let turb = 0.045 * fbm(vec2f(lon * 3.2, uv.y * 8.5) + vec2f(2.3));
+        let lat = uv.y + deflect + turb;
+
+        let cream = vec3f(0.94, 0.88, 0.75);
+        let ochre = vec3f(0.83, 0.62, 0.39);
+        let rust = vec3f(0.69, 0.33, 0.19);
+        let polar = vec3f(0.46, 0.40, 0.36);
+
+        let bandPattern = sin(lat * 15.0);
+        var bodyCol = mix(ochre, cream, smoothstep(-0.4, 0.4, bandPattern));
+
+        let neb = exp(-pow((lat - 0.18) * 10.5, 2.0));
+        let seb = exp(-pow((lat + 0.24) * 9.5, 2.0));
+        bodyCol = mix(bodyCol, rust, clamp(neb * 0.85 + seb * 0.9, 0.0, 1.0));
+
+        bodyCol = mix(bodyCol, polar, smoothstep(0.62, 0.98, abs(uv.y)));
+
+        let collar = smoothstep(1.35, 1.0, spotDist) * smoothstep(0.75, 1.05, spotDist);
+        bodyCol = mix(bodyCol, cream, collar * 0.65);
+        let spotMask = smoothstep(1.0, 0.50, spotDist);
+        let spotCol = vec3f(0.80, 0.26, 0.15) * (0.86 + 0.14 * sin(spotDist * 14.0));
+        bodyCol = mix(bodyCol, spotCol, spotMask);
+
+        let light = clamp(0.80 - 0.28 * uv.x + 0.25 * uv.y, 0.35, 1.12);
+        bodyCol = paperTex(bodyCol * light, p * 1.8, 0.18);
+
+        return compositePaper(c, dBody, dsBody, bodyCol, 0.002, 0.016, 0.45);
+    }
+
+    fn drawMosaicSun(p: vec2f, c_in: vec3f, sunPos: vec2f, scale: f32, iTime: f32) -> vec3f {
+        var c = c_in;
+        let t = iTime * SPEED;
+        let q = (p - sunPos) / scale;
+        let qs = (p - sunPos - vec2f(0.010, -0.014) * scale) / scale;
+
+        let r = length(q);
+        let a = atan2(q.y, q.x) + t * 0.025;
+
+        const N: f32 = 34.0;
+        let sector = 2.0 * PI / N;
+        let wave = 0.042 * sin((r - 0.16) * 44.0 - t * 1.2);
+        let rawA = a + wave + 0.5 * sector;
+        let localA = (rawA - sector * floor(rawA / sector)) - 0.5 * sector;
+        let arcDist = abs(localA) * r;
+
+        let tRay = clamp((r - 0.155) / (0.295 - 0.155), 0.0, 1.0);
+        let halfW = (0.5 * sector * 0.162) * (1.0 - pow(tRay, 0.85));
+        let dRays = max(max(arcDist - halfW, r - 0.295), 0.145 - r);
+        let dDisc = r - 0.164;
+        let dSun = min(dDisc, dRays) * scale;
+
+        let rs = length(qs);
+        let dsSun = (rs - 0.265) * scale;
+        c = mix(c, c * 0.5, smoothstep(0.035 * scale, -0.02 * scale, dsSun));
+
+        var rayCol = mix(vec3f(0.96, 0.66, 0.12), vec3f(0.84, 0.42, 0.07), tRay);
+        let vein = smoothstep(0.0032, 0.0008, arcDist) * smoothstep(0.95, 0.1, tRay);
+        let edgeLine = smoothstep(0.0035, 0.001, abs(arcDist - halfW));
+        rayCol = mix(rayCol, vec3f(0.32, 0.13, 0.02), 0.65 * max(vein, edgeLine));
+        rayCol = paperTex(rayCol, p * 1.5, 0.18);
+
+        let ringIdx = floor(r * 135.0);
+        let ringF = fract(r * 135.0);
+        let tiles = max(8.0, floor(ringIdx * 6.283));
+        let tileF = fract((a / (2.0 * PI)) * tiles);
+        let bead = smoothstep(0.10, 0.28, ringF) * smoothstep(0.94, 0.76, ringF)
+            * smoothstep(0.10, 0.28, tileF) * smoothstep(0.94, 0.76, tileF);
+
+        var discBase = mix(vec3f(0.92, 0.48, 0.06), vec3f(1.0, 0.80, 0.16), smoothstep(0.0, 0.13, r));
+        discBase = mix(discBase, vec3f(0.95, 0.55, 0.08), smoothstep(0.12, 0.164, r));
+        let accentRings = smoothstep(0.004, 0.001, abs(r - 0.162))
+            + 0.5 * smoothstep(0.004, 0.001, abs(r - 0.115))
+            + 0.4 * smoothstep(0.004, 0.001, abs(r - 0.072));
+        var discCol = mix(discBase * 0.68, discBase * 1.06, bead);
+        discCol = mix(discCol, vec3f(0.38, 0.15, 0.02), clamp(accentRings, 0.0, 1.0) * 0.75);
+        discCol = paperTex(discCol, p * 2.0, 0.12);
+
+        let sunCol = mix(rayCol, discCol, smoothstep(0.002, -0.002, dDisc * scale));
+        c = mix(c, sunCol, smoothstep(0.0022, -0.0022, dSun));
+        return c;
+    }
+
+    @fragment
+    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(pos.x, res.y - pos.y);
+
+        let uv = fragCoord / res;
+        let aspect = res.x / res.y;
+        let p = vec2f((uv.x - 0.5) * aspect + 0.8889, uv.y);
+
+        var c = drawSky(p, fragCoord, iTime);
+        c = drawVortexMoonStar(p, c, iTime);
+
+        c = drawRingedPlanet(p, c, vec2f(0.755, 0.69), 0.046, -0.46);
+        c = drawJupiter(p, c, vec2f(0.925, 0.865), 0.034, -0.18);
+        c = drawSmallSphere(p, c, vec2f(1.56, 0.86), 0.032, vec3f(0.88, 0.83, 0.68));
+
+        let hBackRed = 0.66 - 0.25 * smoothstep(0.0, 1.05, p.x) + 0.22 * smoothstep(1.20, 1.78, p.x);
+        let backRedCol = mix(vec3f(0.48, 0.04, 0.10), vec3f(0.76, 0.36, 0.18), smoothstep(1.15, 1.65, p.x));
+        c = drawHillLayer(p, c, hBackRed, 5.2, 0.3, 0.2, backRedCol, iTime);
+
+        let hPlum = 0.58 - 0.20 * smoothstep(0.0, 0.95, p.x) + 0.16 * smoothstep(1.25, 1.78, p.x);
+        var plumCol = mix(vec3f(0.22, 0.05, 0.22), vec3f(0.46, 0.04, 0.32), smoothstep(0.55, 1.05, p.x));
+        plumCol = mix(plumCol, vec3f(0.38, 0.05, 0.12), smoothstep(1.25, 1.60, p.x));
+        c = drawHillLayer(p, c, hPlum, 6.0, 1.7, 0.7, plumCol, iTime);
+
+        c = drawMosaicSun(p, c, vec2f(1.26, 0.645), 1.0, iTime);
+
+        let hOchre = 0.50 - 0.22 * smoothstep(0.05, 0.95, p.x) + 0.18 * smoothstep(1.25, 1.78, p.x);
+        let ochreCol = mix(vec3f(0.72, 0.55, 0.22), vec3f(0.68, 0.58, 0.46), smoothstep(1.1, 1.5, p.x));
+        c = drawHillLayer(p, c, hOchre, 6.4, 3.1, 0.4, ochreCol, iTime);
+
+        let hOrange = 0.43 - 0.19 * smoothstep(0.0, 1.0, p.x) + 0.12 * smoothstep(1.35, 1.78, p.x);
+        c = drawHillLayer(p, c, hOrange, 7.2, 4.6, 0.8, vec3f(0.80, 0.35, 0.14), iTime);
+
+        let hMaroon = 0.06 + 0.22 * smoothstep(0.90, 1.78, p.x);
+        c = drawHillLayer(p, c, hMaroon, 7.4, 2.2, 0.3, vec3f(0.36, 0.09, 0.14), iTime);
+
+        let hCream = 0.35 - 0.27 * smoothstep(0.0, 1.12, p.x) - 0.12 * smoothstep(1.12, 1.45, p.x);
+        c = drawHillLayer(p, c, hCream, 6.8, 5.4, 0.5, vec3f(0.90, 0.81, 0.63), iTime);
+
+        c *= 0.92 + 0.08 * smoothstep(0.0, 0.45, uv.x * (1.0 - uv.x) * 4.0);
+
+        return vec4f(pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(0.95)), 1.0);
+    }
+}
