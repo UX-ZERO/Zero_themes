@@ -1,0 +1,461 @@
+/**
+ * @name Painite
+ * @description Rotating faceted gemstone with deep sapphire refraction, spectral dispersion, luminous cyan edges, violet reflections and a shifting cosmic environment.
+ * @author Toxin.Zero
+ * @tags abstract
+ * @version 3.1.1
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(14 4 8 / 22%);
+    --bg-secondary: rgb(16 5 10 / 16%);
+    --bg-primary: rgb(18 6 11 / 12%);
+
+    --bg-elevated: rgb(20 6 12 / 95%);
+    --modal-background: rgb(14 4 8 / 97%);
+
+    --accent-color: #ff4d2e;
+    --text-normal: #fff5f2;
+    --text-muted: #d6bab4;
+
+    --ui-border-color: rgb(255 77 46 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #18060c;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(255 77 46 / 12%);
+    --background-modifier-active: rgb(255 77 46 / 18%);
+    --background-modifier-selected: rgb(255 77 46 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #fff8f6;
+    --header-secondary: #d6bab4;
+    --text-link: #ff8566;
+
+    --channels-default: #d6bab4;
+    --channel-icon: #c47668;
+
+    --interactive-normal: #f0d7d0;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff7759;
+    --interactive-muted: #7d5955;
+
+    --button-filled-brand-background: #b82d1a;
+    --button-filled-brand-background-hover: #df3d24;
+    --button-filled-brand-background-active: #871e10;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #b82d1a;
+    --control-primary-background-hover: #df3d24;
+    --control-primary-background-active: #871e10;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(18 6 11 / 90%);
+    --input-background: rgb(18 6 11 / 90%);
+
+    --scrollbar-thin-thumb: #872619;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #872619;
+    --scrollbar-auto-track: #0d0306;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #b82d1a;
+    --brand-experiment-600: #871e10;
+}
+
+@shader background {
+    const ROTATION_SPEED: f32 = 0.25;
+    const POLY_U: f32 = 1.0;
+    const POLY_V: f32 = 0.5;
+    const POLY_W: f32 = 1.0;
+    const POLY_TYPE: i32 = 3;
+    const POLY_ZOOM: f32 = 2.0;
+    const INNER_SPHERE: f32 = 1.0;
+    const REFR_INDEX: f32 = 0.9;
+    const RREFR_INDEX: f32 = 1.0 / REFR_INDEX;
+
+    const MAX_BOUNCES2: i32 = 6;
+    const TOLERANCE2: f32 = 0.0005;
+    const MAX_RAY_MARCHES2: i32 = 50;
+    const NORM_OFF2: f32 = 0.005;
+
+    const TOLERANCE3: f32 = 0.0005;
+    const MAX_RAY_LENGTH3: f32 = 10.0;
+    const MAX_RAY_MARCHES3: i32 = 90;
+    const NORM_OFF3: f32 = 0.005;
+
+    const PI: f32 = 3.141592654;
+    const RAY_ORIGIN: vec3f = vec3f(0.0, 1.0, -5.0);
+
+    const POLY_COSPIN: f32 = cos(PI / f32(POLY_TYPE));
+    const POLY_SCOSPIN: f32 = sqrt(0.75 - POLY_COSPIN * POLY_COSPIN);
+    const POLY_NC: vec3f = vec3f(-0.5, -POLY_COSPIN, POLY_SCOSPIN);
+    const POLY_PAB: vec3f = vec3f(0.0, 0.0, 1.0);
+    const POLY_PBC_RAW: vec3f = vec3f(POLY_SCOSPIN, 0.0, 0.5);
+    const POLY_PCA_RAW: vec3f = vec3f(0.0, POLY_SCOSPIN, POLY_COSPIN);
+    const POLY_P: vec3f = normalize(POLY_U * POLY_PAB + POLY_V * POLY_PBC_RAW + POLY_W * POLY_PCA_RAW);
+    const POLY_PBC: vec3f = normalize(POLY_PBC_RAW);
+    const POLY_PCA: vec3f = normalize(POLY_PCA_RAW);
+
+    fn hsv2rgb(c: vec3f) -> vec3f {
+        let k = vec4f(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+        let p = abs(fract(c.xxx + k.xyz) * 6.0 - k.www);
+        return c.z * mix(k.xxx, clamp(p - k.xxx, vec3f(0.0), vec3f(1.0)), c.y);
+    }
+
+    fn rot_between(d: vec3f, z: vec3f) -> mat3x3<f32> {
+        let v = cross(z, d);
+        let c = dot(z, d);
+        let k = 1.0 / max(1.0 + c, 1e-5);
+
+        return mat3x3<f32>(
+            vec3f(v.x * v.x * k + c, v.x * v.y * k + v.z, v.x * v.z * k - v.y),
+            vec3f(v.y * v.x * k - v.z, v.y * v.y * k + c, v.y * v.z * k + v.x),
+            vec3f(v.z * v.x * k + v.y, v.z * v.y * k - v.x, v.z * v.z * k + c)
+        );
+    }
+
+    fn aces_approx(v_in: vec3f) -> vec3f {
+        var v = max(v_in, vec3f(0.0)) * 0.6;
+        let a = 2.51;
+        let b = 0.03;
+        let c = 2.43;
+        let d = 0.59;
+        let e = 0.14;
+        return clamp((v * (a * v + b)) / (v * (c * v + d) + e), vec3f(0.0), vec3f(1.0));
+    }
+
+    fn sd_sphere(p: vec3f, r: f32) -> f32 {
+        return length(p) - r;
+    }
+
+    fn sd_box2(p: vec2f, b: vec2f) -> f32 {
+        let d = abs(p) - b;
+        return length(max(d, vec2f(0.0))) + min(max(d.x, d.y), 0.0);
+    }
+
+    fn poly_fold(pos_in: vec3f) -> vec3f {
+        var p = pos_in;
+        for (var i: i32 = 0; i < POLY_TYPE; i = i + 1) {
+            p.x = abs(p.x);
+            p.y = abs(p.y);
+            p -= 2.0 * min(0.0, dot(p, POLY_NC)) * POLY_NC;
+        }
+        return p;
+    }
+
+    fn poly_plane(pos: vec3f) -> f32 {
+        let d0 = dot(pos, POLY_PAB);
+        let d1 = dot(pos, POLY_PBC);
+        let d2 = dot(pos, POLY_PCA);
+        return max(d0, max(d1, d2));
+    }
+
+    fn poly_corner(pos: vec3f) -> f32 {
+        return length(pos) - 0.0125;
+    }
+
+    fn dot2(p: vec3f) -> f32 {
+        return dot(p, p);
+    }
+
+    fn poly_edge(pos: vec3f) -> f32 {
+        let dla = dot2(pos - min(0.0, pos.x) * vec3f(1.0, 0.0, 0.0));
+        let dlb = dot2(pos - min(0.0, pos.y) * vec3f(0.0, 1.0, 0.0));
+        let dlc = dot2(pos - min(0.0, dot(pos, POLY_NC)) * POLY_NC);
+        return sqrt(min(min(dla, dlb), dlc)) - 2e-3;
+    }
+
+    fn shape(pos_in: vec3f, g_rot: mat3x3<f32>) -> vec3f {
+        var pos = g_rot * pos_in;
+        pos /= POLY_ZOOM;
+        pos = poly_fold(pos);
+        pos -= POLY_P;
+        return vec3f(poly_plane(pos), poly_edge(pos), poly_corner(pos)) * POLY_ZOOM;
+    }
+
+    fn render0(
+        ro: vec3f,
+        rd: vec3f,
+        sun_dir: vec3f,
+        sun_col: vec3f,
+        bottom_box_col: vec3f,
+        top_box_col: vec3f
+    ) -> vec3f {
+        var col = vec3f(0.0);
+        let srd = sign(rd.y);
+        let denom_y = max(abs(rd.y), 1e-5);
+        let tp = -(ro.y - 6.0) / denom_y;
+
+        if (srd < 0.0) {
+            col += bottom_box_col * exp(-0.5 * length((ro + tp * rd).xz));
+        }
+
+        if (srd > 0.0) {
+            let pos = ro + tp * rd;
+            let pp = pos.xz;
+            let db = sd_box2(pp, vec2f(5.0, 9.0)) - 3.0;
+
+            col += top_box_col * rd.y * rd.y * smoothstep(0.25, 0.0, db);
+            col += 0.2 * top_box_col * exp(-0.5 * max(db, 0.0));
+            col += 0.05 * sqrt(top_box_col) * max(-db, 0.0);
+        }
+
+        col += sun_col / max(1.001 - dot(sun_dir, rd), 1e-4);
+        return col;
+    }
+
+    fn df2(
+        p: vec3f,
+        g_rot: mat3x3<f32>,
+        g_gd: ptr<function, vec2f>
+    ) -> f32 {
+        let ds = shape(p, g_rot);
+        let d2 = ds.y - 5e-3;
+        let d0 = min(-ds.x, d2);
+        let d1 = sd_sphere(p, INNER_SPHERE);
+        *g_gd = min(*g_gd, vec2f(d2, d1));
+        return min(d0, d1);
+    }
+
+    fn ray_march2(
+        ro: vec3f,
+        rd: vec3f,
+        tinit: f32,
+        g_rot: mat3x3<f32>,
+        g_gd: ptr<function, vec2f>
+    ) -> f32 {
+        var t = tinit;
+        var dti = vec2f(1e10, 0.0);
+        var i: i32 = 0;
+
+        for (i = 0; i < MAX_RAY_MARCHES2; i = i + 1) {
+            let d = df2(ro + rd * t, g_rot, g_gd);
+            if (d < dti.x) {
+                dti = vec2f(d, t);
+            }
+            if (d < TOLERANCE2) {
+                break;
+            }
+            t += d;
+        }
+
+        if (i == MAX_RAY_MARCHES2) {
+            t = dti.y;
+        }
+        return t;
+    }
+
+    fn normal2(pos: vec3f, g_rot: mat3x3<f32>) -> vec3f {
+        let eps = vec2f(NORM_OFF2, 0.0);
+        var dummy_gd = vec2f(1e3);
+        let nx = df2(pos + eps.xyy, g_rot, &dummy_gd) - df2(pos - eps.xyy, g_rot, &dummy_gd);
+        let ny = df2(pos + eps.yxy, g_rot, &dummy_gd) - df2(pos - eps.yxy, g_rot, &dummy_gd);
+        let nz = df2(pos + eps.yyx, g_rot, &dummy_gd) - df2(pos - eps.yyx, g_rot, &dummy_gd);
+        return normalize(vec3f(nx, ny, nz));
+    }
+
+    fn render2(
+        ro_in: vec3f,
+        rd_in: vec3f,
+        db_in: f32,
+        g_rot: mat3x3<f32>,
+        sun_dir: vec3f,
+        sun_col: vec3f,
+        bottom_box_col: vec3f,
+        top_box_col: vec3f,
+        glow_col1: vec3f,
+        beer_col: vec3f
+    ) -> vec3f {
+        var ro = ro_in;
+        var rd = rd_in;
+        var db = db_in;
+        var agg = vec3f(0.0);
+        var ragg: f32 = 1.0;
+        var tagg: f32 = 0.0;
+
+        for (var bounce: i32 = 0; bounce < MAX_BOUNCES2; bounce = bounce + 1) {
+            if (ragg < 0.1) {
+                break;
+            }
+
+            var gd_cur = vec2f(1e3);
+            let t2 = ray_march2(ro, rd, min(db + 0.05, 0.3), g_rot, &gd_cur);
+            let gd2 = gd_cur;
+            tagg += t2;
+
+            let p2 = ro + rd * t2;
+            let n2 = normal2(p2, g_rot);
+            let r2 = reflect(rd, n2);
+            let rr2 = refract(rd, n2, RREFR_INDEX);
+            let fre2 = 1.0 + dot(n2, rd);
+
+            let beer = ragg * exp(0.2 * beer_col * tagg);
+            agg += glow_col1 * beer * ((1.0 + tagg * tagg * 4e-2) * 6.0 / max(gd2.x, 5e-4 + tagg * tagg * 2e-4 / max(ragg, 1e-4)));
+
+            let ocol = 0.2 * beer * render0(p2, rr2, sun_dir, sun_col, bottom_box_col, top_box_col);
+            if (gd2.y <= TOLERANCE2) {
+                ragg *= 1.0 - 0.9 * fre2;
+            } else {
+                agg += ocol;
+                ragg *= 0.8;
+            }
+
+            ro = p2;
+            rd = r2;
+            db = gd2.x;
+        }
+
+        return agg;
+    }
+
+    fn df3(
+        p: vec3f,
+        g_rot: mat3x3<f32>,
+        g_gd: ptr<function, vec2f>
+    ) -> f32 {
+        let ds = shape(p, g_rot);
+        *g_gd = min(*g_gd, ds.yz);
+        var d0 = ds.x;
+        d0 = min(d0, ds.y);
+        d0 = min(d0, ds.z);
+        return d0;
+    }
+
+    fn ray_march3(
+        ro: vec3f,
+        rd: vec3f,
+        tinit: f32,
+        g_rot: mat3x3<f32>,
+        g_gd: ptr<function, vec2f>,
+        iter_out: ptr<function, i32>
+    ) -> f32 {
+        var t = tinit;
+        var i: i32 = 0;
+
+        for (i = 0; i < MAX_RAY_MARCHES3; i = i + 1) {
+            let d = df3(ro + rd * t, g_rot, g_gd);
+            if (d < TOLERANCE3 || t > MAX_RAY_LENGTH3) {
+                break;
+            }
+            t += d;
+        }
+
+        *iter_out = i;
+        return t;
+    }
+
+    fn normal3(pos: vec3f, g_rot: mat3x3<f32>) -> vec3f {
+        let eps = vec2f(NORM_OFF3, 0.0);
+        var dummy_gd = vec2f(1e3);
+        let nx = df3(pos + eps.xyy, g_rot, &dummy_gd) - df3(pos - eps.xyy, g_rot, &dummy_gd);
+        let ny = df3(pos + eps.yxy, g_rot, &dummy_gd) - df3(pos - eps.yxy, g_rot, &dummy_gd);
+        let nz = df3(pos + eps.yyx, g_rot, &dummy_gd) - df3(pos - eps.yyx, g_rot, &dummy_gd);
+        return normalize(vec3f(nx, ny, nz));
+    }
+
+    fn render3(
+        ro: vec3f,
+        rd: vec3f,
+        g_rot: mat3x3<f32>,
+        sun_dir: vec3f,
+        sun_col: vec3f,
+        bottom_box_col: vec3f,
+        top_box_col: vec3f,
+        glow_col0: vec3f,
+        glow_col1: vec3f,
+        beer_col: vec3f
+    ) -> vec3f {
+        var iter: i32 = 0;
+
+        let sky_col = render0(ro, rd, sun_dir, sun_col, bottom_box_col, top_box_col);
+        var col = sky_col;
+
+        var gd1 = vec2f(1e3);
+        let t1 = ray_march3(ro, rd, 0.1, g_rot, &gd1, &iter);
+        let p1 = ro + t1 * rd;
+        let n1 = normal3(p1, g_rot);
+        let r1 = reflect(rd, n1);
+        let rr1 = refract(rd, n1, REFR_INDEX);
+        var fre1 = 1.0 + dot(rd, n1);
+        fre1 *= fre1;
+
+        let ifo = mix(0.5, 1.0, smoothstep(1.0, 0.9, f32(iter) / f32(MAX_RAY_MARCHES3)));
+
+        if (t1 < MAX_RAY_LENGTH3) {
+            col = render0(p1, r1, sun_dir, sun_col, bottom_box_col, top_box_col) * (0.5 + 0.5 * fre1) * ifo;
+            let icol = render2(p1, rr1, gd1.x, g_rot, sun_dir, sun_col, bottom_box_col, top_box_col, glow_col1, beer_col);
+            if (gd1.x > TOLERANCE3 && gd1.y > TOLERANCE3 && length(rr1) > 1e-5) {
+                col += icol * (1.0 - 0.75 * fre1) * ifo;
+            }
+        }
+
+        col += (glow_col0 + 1.0 * fre1 * glow_col0) / max(gd1.x, 3e-4);
+        return col;
+    }
+
+    fn effect(
+        p: vec2f,
+        g_rot: mat3x3<f32>,
+        sun_dir: vec3f,
+        sun_col: vec3f,
+        bottom_box_col: vec3f,
+        top_box_col: vec3f,
+        glow_col0: vec3f,
+        glow_col1: vec3f,
+        beer_col: vec3f
+    ) -> vec3f {
+        const FOV: f32 = 2.0;
+        const UP: vec3f = vec3f(0.0, 1.0, 0.0);
+        const LA: vec3f = vec3f(0.0);
+
+        let ww = normalize(LA - RAY_ORIGIN);
+        let uu = normalize(cross(UP, ww));
+        let vv = cross(ww, uu);
+
+        let rd = normalize(-p.x * uu + p.y * vv + FOV * ww);
+
+        var col = render3(RAY_ORIGIN, rd, g_rot, sun_dir, sun_col, bottom_box_col, top_box_col, glow_col0, glow_col1, beer_col);
+        col -= 2e-2 * vec3f(2.0, 3.0, 1.0) * (length(p) + 0.25);
+        col = aces_approx(col);
+        col = sqrt(col);
+        return col;
+    }
+
+    @fragment
+    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let time = sunbird.time;
+
+        let frag_coord = vec2f(pos.x, res.y - pos.y);
+        let q = frag_coord / res;
+        var p = -vec2f(1.0) + 2.0 * q;
+        p.x *= res.x / res.y;
+
+        let sun_dir = normalize(-RAY_ORIGIN);
+        let sun_col = hsv2rgb(vec3f(0.06, 0.90, 1e-2));
+        let bottom_box_col = hsv2rgb(vec3f(0.66, 0.80, 0.5));
+        let top_box_col = hsv2rgb(vec3f(0.60, 0.90, 1.0));
+        let glow_col0 = hsv2rgb(vec3f(0.05, 0.7, 1e-3));
+        let glow_col1 = hsv2rgb(vec3f(0.95, 0.7, 1e-3));
+        let beer_col = -hsv2rgb(vec3f(0.65, 0.7, 2.0));
+
+        let a = time * ROTATION_SPEED;
+        let s_vec = sin(vec2f(sqrt(0.5), 1.0) * a);
+        let c_vec = cos(vec2f(sqrt(0.5), 1.0) * 0.913 * a);
+        let r0 = vec3f(1.0, s_vec.x, s_vec.y);
+        let r1 = vec3f(c_vec.x, c_vec.y, 1.0);
+        let g_rot = rot_between(normalize(r0), normalize(r1));
+
+        let col = effect(p, g_rot, sun_dir, sun_col, bottom_box_col, top_box_col, glow_col0, glow_col1, beer_col);
+        return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
