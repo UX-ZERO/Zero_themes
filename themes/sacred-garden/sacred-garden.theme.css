@@ -1,0 +1,1953 @@
+/**
+ * @name Sacred Garden
+ * @description Representation of a sacred garden, featuring an engraved celestial face, botanical illustrations, mushrooms and golden butterflies.
+ * @author Toxin.Zero
+ * @tags nature, psychedelic
+ * @version 1.1.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: #11170f;
+    --bg-tertiary: rgb(26 37 25 / 40%);
+    --bg-secondary: rgb(18 29 20 / 34%);
+    --bg-primary: rgb(12 21 14 / 23%);
+    --bg-elevated: #1b261c;
+    --modal-background: #151f17;
+    --accent-color: #c99b59;
+    --text-normal: #f2e9d8;
+    --text-muted: #b6b19a;
+    --ui-border-color: rgb(201 155 89 / 25%);
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #111a13;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+    --background-accent: var(--accent-color);
+    --background-modifier-hover: rgb(201 155 89 / 9%);
+    --background-modifier-active: rgb(201 155 89 / 15%);
+    --background-modifier-selected: rgb(201 155 89 / 20%);
+    --background-modifier-accent: var(--ui-border-color);
+    --header-primary: #f7efdf;
+    --header-secondary: #c8c0a9;
+    --text-link: #b9d1a3;
+    --channels-default: #b6b69e;
+    --channel-icon: #a4ad8d;
+    --interactive-normal: #ded5c0;
+    --interactive-hover: #fff8e9;
+    --interactive-active: #e7bd77;
+    --interactive-muted: #777b64;
+    --button-filled-brand-background: #786044;
+    --button-filled-brand-background-hover: #a48556;
+    --button-filled-brand-background-active: #57432f;
+    --button-filled-brand-text: #fff8e9;
+    --control-primary-background-default: #786044;
+    --control-primary-background-hover: #a48556;
+    --control-primary-background-active: #57432f;
+    --control-primary-text-default: #fff8e9;
+    --channeltextarea-background: #151f17;
+    --input-background: #151f17;
+    --scrollbar-thin-thumb: #59664a;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #59664a;
+    --scrollbar-auto-track: #10150f;
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #786044;
+    --brand-experiment-600: #57432f;
+}
+
+@shader background {
+
+    fn hash21(p: vec2f) -> f32 {
+        var p3 = fract(
+            vec3f(p.x, p.y, p.x) * 0.1031
+        );
+
+        p3 += vec3f(
+            dot(p3, p3.yzx + vec3f(33.33))
+        );
+
+        return fract(
+            (p3.x + p3.y) * p3.z
+        );
+    }
+
+    fn noise(p: vec2f) -> f32 {
+        let i = floor(p);
+        let f = fract(p);
+        let u = f * f * (vec2f(3.0) - 2.0 * f);
+
+        let a = hash21(i);
+        let b = hash21(i + vec2f(1.0, 0.0));
+        let c = hash21(i + vec2f(0.0, 1.0));
+        let d = hash21(i + vec2f(1.0, 1.0));
+
+        return mix(
+            mix(a, b, u.x),
+            mix(c, d, u.x),
+            u.y
+        );
+    }
+
+    fn fbm(p: vec2f) -> f32 {
+        var v = 0.0;
+        var a = 0.5;
+        var q = p;
+
+        for (var i = 0; i < 5; i++) {
+            v += a * noise(q);
+
+            q = vec2f(
+                0.8 * q.x - 0.6 * q.y,
+                0.6 * q.x + 0.8 * q.y
+            ) * 2.02 + vec2f(11.7);
+
+            a *= 0.5;
+        }
+
+        return v;
+    }
+
+    fn grainAt(p: vec2f) -> f32 {
+        return fract(
+            sin(dot(p, vec2f(12.9898, 78.233)))
+            * 43758.5453
+        );
+    }
+
+    fn rot2(p: vec2f, a: f32) -> vec2f {
+        let c = cos(a);
+        let s = sin(a);
+
+        return vec2f(
+            c * p.x - s * p.y,
+            s * p.x + c * p.y
+        );
+    }
+
+    fn coverage(d: f32, aa: f32) -> f32 {
+        return 1.0 - smoothstep(
+            -aa,
+            aa,
+            d
+        );
+    }
+
+    fn sdCurveT(
+        p: vec2f,
+        a: vec2f,
+        b: vec2f,
+        bend: f32
+    ) -> vec2f {
+
+        let ba = b - a;
+        let l2 = max(dot(ba, ba), 0.000001);
+
+        let t = clamp(
+            dot(p - a, ba) / l2,
+            0.0,
+            1.0
+        );
+
+        let n = normalize(
+            vec2f(-ba.y, ba.x)
+        );
+
+        let c = mix(a, b, t)
+            + n * (bend * 4.0 * t * (1.0 - t));
+
+        return vec2f(
+            length(p - c),
+            t
+        );
+    }
+
+    fn sdCurve(
+        p: vec2f,
+        a: vec2f,
+        b: vec2f,
+        bend: f32
+    ) -> f32 {
+        return sdCurveT(p, a, b, bend).x;
+    }
+
+    fn sdLeaf(
+        p: vec2f,
+        len: f32,
+        wid: f32
+    ) -> f32 {
+
+        let x = clamp(p.x, 0.0, len);
+        let profile = wid * sin(
+            (x / len) * 3.14159265
+        );
+
+        let d = vec2f(
+            abs(p.x - x),
+            abs(p.y) - profile
+        );
+
+        return length(max(d, vec2f(0.0)))
+            + min(
+                max(
+                    abs(p.x - len * 0.5) - len * 0.5,
+                    d.y
+                ),
+                0.0
+            );
+    }
+
+    fn paintInk(
+        bg: vec3f,
+        fillCol: vec3f,
+        d: f32,
+        aa: f32,
+        inkW: f32,
+        inkCol: vec3f,
+        grain: f32
+    ) -> vec3f {
+
+        let mask = coverage(d, aa);
+        let pool = smoothstep(-0.02, 0.01, d) * 0.12;
+
+        let pigment = fillCol * (1.0 - pool)
+            + vec3f((grain - 0.5) * 0.035);
+
+        var result = mix(bg, pigment, mask);
+
+        if (inkW > 0.0) {
+            let ink = coverage(
+                abs(d) - inkW,
+                aa
+            );
+
+            result = mix(
+                result,
+                inkCol,
+                ink * 0.95
+            );
+        }
+
+        return result;
+    }
+
+    fn agateBands(phase: f32) -> vec3f {
+        let f = fract(phase);
+
+        let cPlum = vec3f(0.42, 0.04, 0.18);
+        let cMag = vec3f(0.65, 0.10, 0.35);
+        let cPink = vec3f(0.85, 0.50, 0.62);
+        let cGold = vec3f(0.80, 0.60, 0.32);
+        let cLav = vec3f(0.50, 0.40, 0.55);
+        let cDeep = vec3f(0.24, 0.02, 0.15);
+
+        var col = cPlum;
+
+        col = mix(col, cMag, smoothstep(0.06, 0.14, f));
+        col = mix(col, cPink, smoothstep(0.24, 0.32, f));
+        col = mix(col, cGold, smoothstep(0.40, 0.47, f));
+        col = mix(col, cLav, smoothstep(0.56, 0.64, f));
+        col = mix(col, cMag, smoothstep(0.74, 0.81, f));
+        col = mix(col, cDeep, smoothstep(0.89, 0.96, f));
+
+        return col;
+    }
+
+    fn backgroundMarble(
+        p: vec2f,
+        time: f32,
+        grain: f32
+    ) -> vec3f {
+
+        let swirl = fbm(
+            p * 2.4 + vec2f(time * 0.038)
+        );
+
+        let swirl2 = fbm(
+            p * 3.8
+            - vec2f(time * 0.028)
+            + vec2f(swirl * 0.45)
+        );
+
+        let sageDark = vec3f(0.16, 0.22, 0.16);
+        let sageMid = vec3f(0.26, 0.34, 0.24);
+        let sageLight = vec3f(0.40, 0.46, 0.32);
+        let warmTan = vec3f(0.68, 0.56, 0.36);
+
+        var col = mix(
+            sageDark,
+            sageMid,
+            smoothstep(0.25, 0.75, swirl)
+        );
+
+        col = mix(
+            col,
+            sageLight,
+            smoothstep(0.45, 0.85, swirl2) * 0.55
+        );
+
+        let sunGlow = exp(
+            -dot(
+                p - vec2f(0.0, 0.12),
+                p - vec2f(0.0, 0.12)
+            ) * 1.8
+        );
+
+        col = mix(
+            col,
+            warmTan,
+            sunGlow * 0.52
+        );
+
+        let phase = (
+            p.y * 1.5
+            + sin(p.x * 1.6 + swirl * 1.1)
+        ) * 2.4
+        + swirl2 * 1.32
+        + time * 0.09;
+
+        col = mix(
+            col,
+            agateBands(phase),
+            0.34 + 0.14 * sin(p.x * 2.2)
+        );
+
+        let splatter = fbm(
+            p * 4.8 - vec2f(time * 0.015)
+        );
+
+        let pinkViolet = mix(
+            vec3f(0.68, 0.28, 0.48),
+            vec3f(0.40, 0.10, 0.35),
+            swirl2
+        );
+
+        col = mix(
+            col,
+            pinkViolet,
+            smoothstep(0.40, 0.76, splatter) * 0.45
+        );
+
+        col += vec3f((grain - 0.5) * 0.04);
+
+        return col;
+    }
+
+    fn compassStarMask(
+        p: vec2f,
+        size: f32,
+        sharpness: f32
+    ) -> f32 {
+
+        let ap = abs(p);
+
+        let card = max(
+            ap.x * 1.15 + ap.y * sharpness,
+            ap.y + ap.x * sharpness
+        );
+
+        let rp = abs(
+            rot2(p, 0.78539816)
+        );
+
+        let diag = max(
+            rp.x + rp.y * (sharpness * 1.2),
+            rp.y + rp.x * (sharpness * 1.2)
+        ) * 1.55;
+
+        return min(card, diag) - size;
+    }
+
+    fn getRayDist(
+        u: vec2f,
+        r: f32,
+        a: f32,
+        offsetAngle: f32,
+        lenScale: f32,
+        wiggleSign: f32,
+        time: f32
+    ) -> f32 {
+
+        let sector = 6.2831853 / 16.0;
+
+        let wig = wiggleSign
+            * 0.075
+            * sin(r * 25.0 - 1.4 - time * 1.1)
+            * smoothstep(0.12, 0.30, r);
+
+        let angle = a - offsetAngle - wig;
+        let id = floor(
+            (angle + sector * 0.5) / sector
+        );
+
+        let da = angle - id * sector;
+        let baseAng = id * sector + offsetAngle;
+
+        let cardTop = 0.15 * pow(
+            max(sin(baseAng), 0.0),
+            8.0
+        );
+
+        let cardBot = 0.09 * pow(
+            max(-sin(baseAng), 0.0),
+            8.0
+        );
+
+        let cardSide = 0.07 * pow(
+            abs(cos(baseAng)),
+            8.0
+        );
+
+        let rayVar = 0.022 * sin(
+            id * 3.7 + offsetAngle * 5.0
+        );
+
+        let maxR = (
+            0.335
+            + cardTop
+            + cardBot
+            + cardSide
+            + rayVar
+        ) * lenScale;
+
+        let t = clamp(
+            (r - 0.130) / max(maxR - 0.130, 0.001),
+            0.0,
+            1.0
+        );
+
+        let halfW = mix(
+            0.029,
+            0.0,
+            pow(t, 0.78)
+        ) * (1.0 + 0.16 * sin(t * 10.0));
+
+        return max(
+            abs(da) * r - halfW,
+            r - maxR
+        );
+    }
+
+    fn drawMushroom(
+        bg: vec3f,
+        p: vec2f,
+        capPos: vec2f,
+        stemBase: vec2f,
+        capW: f32,
+        capH: f32,
+        tilt: f32,
+        bend: f32,
+        seed: f32,
+        aa: f32,
+        ink: vec3f,
+        grain: f32
+    ) -> vec3f {
+
+        var col = bg;
+
+        let floorBase = vec2f(
+            stemBase.x,
+            min(stemBase.y, -1.15)
+        );
+
+        let stCT = sdCurveT(
+            p,
+            capPos + vec2f(0.0, -capH * 0.15),
+            floorBase,
+            bend
+        );
+
+        let stemW = capW * mix(
+            0.12,
+            0.18,
+            stCT.y
+        );
+
+        let dStem = stCT.x - stemW;
+
+        let stemColor = mix(
+            vec3f(0.93, 0.88, 0.78),
+            vec3f(0.72, 0.64, 0.52),
+            smoothstep(0.0, stemW, stCT.x)
+        );
+
+        let fibers = sin(
+            (p.x - capPos.x) * 240.0 + p.y * 25.0
+        ) * 0.04;
+
+        col = paintInk(
+            col,
+            stemColor + vec3f(fibers),
+            dStem,
+            aa,
+            0.0016,
+            ink,
+            grain
+        );
+
+        let q = rot2(
+            p - capPos,
+            tilt
+        );
+
+        let sk = q - vec2f(0.0, -capH * 0.42);
+
+        let skW = capW * 0.20;
+        let skH = capH * 0.34;
+
+        let ruffle = 0.005 * sin(sk.x * 160.0);
+
+        let dSkirt = max(
+            abs(sk.x) - skW * (0.65 - sk.y / skH * 0.45),
+            max(
+                -skH + ruffle - sk.y,
+                sk.y - skH * 0.3
+            )
+        );
+
+        let skirtColor = mix(
+            vec3f(0.94, 0.89, 0.80),
+            vec3f(0.74, 0.66, 0.56),
+            abs(sk.x) / skW
+        );
+
+        col = paintInk(
+            col,
+            skirtColor,
+            dSkirt,
+            aa,
+            0.0015,
+            ink,
+            grain
+        );
+
+        let gu = q - vec2f(0.0, -capH * 0.16);
+
+        let dGills = (
+            length(
+                gu / vec2f(capW * 0.96, capH * 0.28)
+            ) - 1.0
+        ) * (capH * 0.28);
+
+        let gAng = atan2(
+            gu.y + capH * 0.08,
+            gu.x + 0.000001
+        );
+
+        let gLines = smoothstep(
+            0.55,
+            0.95,
+            abs(sin(gAng * 26.0))
+        );
+
+        var gillColor = mix(
+            vec3f(0.92, 0.86, 0.74),
+            ink * 1.3,
+            gLines * 0.55
+        );
+
+        gillColor *= mix(
+            0.75,
+            1.0,
+            smoothstep(0.0, capW * 0.5, length(gu))
+        );
+
+        col = paintInk(
+            col,
+            gillColor,
+            dGills,
+            aa,
+            0.0016,
+            ink,
+            grain
+        );
+
+        let domeY = q.y + capH * 0.14;
+
+        let domeW = capW * (
+            1.0 - 0.12 * smoothstep(0.0, capH, domeY)
+        );
+
+        let dDome = (
+            length(
+                vec2f(
+                    q.x / max(domeW, 0.0001),
+                    domeY / capH
+                )
+            ) - 1.0
+        ) * min(domeW, capH);
+
+        let rimWave = -capH * 0.14
+            + 0.006 * sin(q.x * 28.0 + seed);
+
+        let dCap = max(
+            dDome,
+            rimWave - q.y
+        );
+
+        var capColor = mix(
+            vec3f(0.46, 0.06, 0.18),
+            vec3f(0.76, 0.16, 0.34),
+            clamp(
+                0.55 + q.y / capH * 0.5
+                - q.x / capW * 0.25,
+                0.0,
+                1.0
+            )
+        );
+
+        var spotMask = 0.0;
+
+        for (var i = 0; i < 11; i++) {
+            let fi = f32(i) + seed * 7.0;
+
+            let sp = vec2f(
+                (hash21(vec2f(fi, 1.3)) * 1.6 - 0.8) * capW * 0.85,
+                (-0.02 + hash21(vec2f(fi, 4.7)) * 0.78) * capH
+            );
+
+            let sr = capW * (
+                0.045 + 0.045 * hash21(vec2f(fi, 8.2))
+            );
+
+            let ds = length(
+                (q - sp) * vec2f(1.0, 1.35)
+            ) - sr;
+
+            if (
+                sp.y > rimWave + sr * 0.6
+                && dCap < -sr * 0.3
+            ) {
+                spotMask = max(
+                    spotMask,
+                    coverage(ds, aa)
+                );
+            }
+        }
+
+        capColor = mix(
+            capColor,
+            vec3f(0.98, 0.95, 0.88),
+            spotMask
+        );
+
+        col = paintInk(
+            col,
+            capColor,
+            dCap,
+            aa,
+            0.0018,
+            ink,
+            grain
+        );
+
+        return col;
+    }
+
+    fn vinePoint(
+        t: f32,
+        side: f32,
+        time: f32,
+        aspect: f32
+    ) -> vec2f {
+
+        let y = 1.25 - t * 2.55;
+        let dy = y - 0.12;
+
+        var width = 0.24
+            + 0.38 * pow(abs(dy) / 1.15, 1.8);
+
+        width += 0.02
+            * sin(t * 8.0 + time * 0.3)
+            * sin(t * 3.14159265);
+
+        let wavy = 0.06
+            * sin(t * 5.2 + time * 1.5)
+            * sin(t * 3.14159265);
+
+        return vec2f(
+            side * aspect * width + wavy,
+            y
+        );
+    }
+
+    fn hourglassVine(
+        p: vec2f,
+        side: f32,
+        time: f32,
+        aspect: f32
+    ) -> vec2f {
+
+        var minDist = 1000000.0;
+        var outT = 0.0;
+
+        var previous = vinePoint(
+            0.0,
+            side,
+            time,
+            aspect
+        );
+
+        for (var i = 1; i <= 38; i++) {
+            let t = f32(i) / 38.0;
+
+            let current = vinePoint(
+                t,
+                side,
+                time,
+                aspect
+            );
+
+            let ba = current - previous;
+            let pa = p - previous;
+
+            let h = clamp(
+                dot(pa, ba) / max(dot(ba, ba), 0.000001),
+                0.0,
+                1.0
+            );
+
+            let d = length(pa - ba * h);
+
+            if (d < minDist) {
+                minDist = d;
+                outT = mix(
+                    f32(i - 1) / 38.0,
+                    t,
+                    h
+                );
+            }
+
+            previous = current;
+        }
+
+        return vec2f(minDist, outT);
+    }
+
+    fn flower(
+        bg: vec3f,
+        p: vec2f,
+        center: vec2f,
+        radius: f32,
+        numPetals: f32,
+        petalOuter: vec3f,
+        petalInner: vec3f,
+        tiltY: f32,
+        rotation: f32,
+        aa: f32,
+        ink: vec3f,
+        grain: f32
+    ) -> vec3f {
+
+        var col = bg;
+
+        let dBush = length(
+            p - center - vec2f(0.0, -radius * 0.12)
+        ) - radius * 0.52;
+
+        let bushColor = mix(
+            vec3f(0.12, 0.20, 0.10),
+            vec3f(0.25, 0.38, 0.18),
+            (p.y - center.y + radius) / (radius * 2.0)
+        );
+
+        col = paintInk(
+            col,
+            bushColor,
+            dBush,
+            aa,
+            0.0010,
+            ink,
+            grain
+        );
+
+        var q = rot2(
+            p - center,
+            rotation
+        );
+
+        q.y /= tiltY;
+
+        let r = length(q);
+        let a = atan2(q.y, q.x + 0.0000001);
+        let sector = 6.2831853 / numPetals;
+
+        let baseId = floor(
+            (a + sector * 0.5) / sector
+        );
+
+        for (var k = -1; k <= 1; k++) {
+            let id = baseId + f32(k);
+            let pa = id * sector;
+            let da = a - pa;
+
+            let pLen = radius * (
+                0.94 + 0.06 * sin(id * 2.7)
+            );
+
+            let pWid = radius * 0.23;
+
+            let lp = vec2f(
+                r * cos(da) - pLen * 0.54,
+                r * sin(da)
+            );
+
+            let dP = (
+                length(
+                    lp / vec2f(pLen * 0.48, pWid)
+                ) - 1.0
+            ) * pWid;
+
+            let pColor = mix(
+                petalInner,
+                petalOuter,
+                clamp((r / pLen) * 1.15, 0.0, 1.0)
+            );
+
+            let streak = sin(
+                lp.y / pWid * 9.0
+            ) * 0.04;
+
+            col = paintInk(
+                col,
+                pColor + vec3f(streak),
+                dP,
+                aa,
+                0.0012,
+                ink,
+                grain
+            );
+        }
+
+        let cR = radius * 0.25;
+        let dC = r - cR;
+
+        let centerColor = mix(
+            vec3f(0.96, 0.78, 0.24),
+            vec3f(0.72, 0.44, 0.10),
+            smoothstep(cR * 0.3, cR, r)
+        );
+
+        let stipple = select(
+            0.0,
+            1.0,
+            hash21(floor(q * 340.0)) > 0.62
+        );
+
+        let dottedCenter = mix(
+            centerColor,
+            ink,
+            stipple
+            * smoothstep(0.0, cR * 0.9, r)
+            * 0.45
+        );
+
+        col = paintInk(
+            col,
+            dottedCenter,
+            dC,
+            aa,
+            0.0014,
+            ink,
+            grain
+        );
+
+        return col;
+    }
+
+    fn butterfly(
+        bg: vec3f,
+        p: vec2f,
+        position: vec2f,
+        angle: f32,
+        scale: f32,
+        time: f32,
+        aa: f32,
+        ink: vec3f,
+        grain: f32
+    ) -> vec3f {
+
+        var col = bg;
+
+        let q = rot2(
+            p - position,
+            angle
+        ) / scale;
+
+        let flap = 1.0
+            - 0.06 * sin(time * 2.6 + position.x * 4.0);
+
+        let sq = vec2f(
+            abs(q.x) / flap,
+            q.y
+        );
+
+        let fw = rot2(
+            sq - vec2f(0.46, 0.22),
+            -0.48
+        );
+
+        let fwAng = atan2(fw.y, fw.x + 0.000001);
+
+        let dFW = (
+            length(fw / vec2f(0.52, 0.31)) - 1.0
+        ) * 0.31 + 0.012 * sin(fwAng * 9.0);
+
+        let hw = rot2(
+            sq - vec2f(0.32, -0.26),
+            0.45
+        );
+
+        let hwAng = atan2(hw.y, hw.x + 0.000001);
+
+        let dHW = (
+            length(hw / vec2f(0.38, 0.28)) - 1.0
+        ) * 0.28 + 0.012 * sin(hwAng * 8.0);
+
+        let dWing = min(dFW, dHW);
+
+        let wDist = length(sq);
+
+        let orangeGold = mix(
+            vec3f(0.98, 0.76, 0.26),
+            vec3f(0.86, 0.38, 0.12),
+            clamp(wDist * 0.95, 0.0, 1.0)
+        );
+
+        let wAng = atan2(
+            sq.y,
+            sq.x + 0.02
+        );
+
+        let radialVeins = smoothstep(
+            0.84,
+            0.98,
+            abs(sin(wAng * 7.5))
+        );
+
+        let cellArc = smoothstep(
+            0.022,
+            0.004,
+            abs(wDist - 0.44)
+        );
+
+        var wingColor = mix(
+            orangeGold,
+            vec3f(0.18, 0.08, 0.05),
+            clamp(radialVeins + cellArc, 0.0, 1.0) * 0.88
+        );
+
+        let border = smoothstep(
+            -0.14,
+            -0.05,
+            dWing
+        );
+
+        wingColor = mix(
+            wingColor,
+            vec3f(0.15, 0.07, 0.05),
+            border
+        );
+
+        let spots = smoothstep(
+            0.55,
+            0.85,
+            sin(wAng * 28.0)
+        ) * coverage(
+            abs(dWing + 0.07) - 0.025,
+            0.01
+        );
+
+        wingColor = mix(
+            wingColor,
+            vec3f(0.98, 0.95, 0.86),
+            spots
+        );
+
+        col = paintInk(
+            col,
+            wingColor,
+            dWing * scale,
+            aa,
+            0.0016,
+            ink,
+            grain
+        );
+
+        let dBody = (
+            length(
+                vec2f(
+                    q.x / 0.055,
+                    (q.y + 0.04) / 0.42
+                )
+            ) - 1.0
+        ) * 0.055 * scale;
+
+        col = mix(
+            col,
+            vec3f(0.14, 0.07, 0.05),
+            coverage(dBody, aa)
+        );
+
+        let dAnt = (
+            sdCurve(
+                vec2f(abs(q.x), q.y),
+                vec2f(0.02, 0.36),
+                vec2f(0.28, 0.68),
+                -0.06
+            ) - 0.012
+        ) * scale;
+
+        col = mix(
+            col,
+            ink,
+            coverage(dAnt, aa)
+        );
+
+        return col;
+    }
+
+    fn drawHeroSun(
+        bg: vec3f,
+        p: vec2f,
+        time: f32,
+        aa: f32,
+        ink: vec3f,
+        grain: f32,
+        scale: f32
+    ) -> vec3f {
+
+        let bigScale = scale * 1.55;
+        let sunCenter = vec2f(0.0, 0.12);
+        let u = p - sunCenter;
+        let r = length(u);
+
+        if (r > 0.55 * bigScale) {
+            return bg;
+        }
+
+        var col = bg;
+
+        let a = atan2(u.y, u.x + 0.0000001);
+        let sector = 6.2831853 / 16.0;
+
+        let dSec = getRayDist(
+            u,
+            r,
+            a,
+            sector * 0.5,
+            0.82 * bigScale,
+            -0.75,
+            time
+        );
+
+        let secColor = mix(
+            vec3f(0.84, 0.52, 0.16),
+            vec3f(0.70, 0.38, 0.12),
+            clamp(
+                (r - 0.14 * bigScale) * 3.5,
+                0.0,
+                1.0
+            )
+        );
+
+        let secLines = smoothstep(
+            0.75,
+            0.98,
+            sin(a * 110.0 + sin(r * 25.0) * 2.0)
+        );
+
+        col = paintInk(
+            col,
+            mix(secColor, ink, secLines * 0.25),
+            dSec,
+            aa,
+            0.0016,
+            ink,
+            grain
+        );
+
+        let dPri = getRayDist(
+            u,
+            r,
+            a,
+            0.0,
+            bigScale,
+            1.0,
+            time
+        );
+
+        let priColor = mix(
+            vec3f(0.96, 0.78, 0.32),
+            vec3f(0.85, 0.58, 0.18),
+            clamp(
+                (r - 0.14 * bigScale) * 2.8,
+                0.0,
+                1.0
+            )
+        );
+
+        let engrave = smoothstep(
+            0.82,
+            0.99,
+            sin(
+                a * 128.0
+                - sin(r * 25.0 - 1.4 - time * 0.9) * 5.0
+            )
+        );
+
+        col = paintInk(
+            col,
+            mix(priColor, ink, engrave * 0.28),
+            dPri,
+            aa,
+            0.0018,
+            ink,
+            grain
+        );
+
+        let faceR = 0.142 * bigScale;
+        let dFace = r - faceR;
+
+        let rim = smoothstep(
+            0.05 * bigScale,
+            faceR,
+            r
+        );
+
+        var skin = mix(
+            vec3f(0.98, 0.85, 0.52),
+            vec3f(0.85, 0.56, 0.22),
+            rim * 0.82
+        );
+
+        let foreheadLight = exp(
+            -dot(
+                u - vec2f(0.0, 0.02) * bigScale,
+                u - vec2f(0.0, 0.02) * bigScale
+            ) * 120.0 / (bigScale * bigScale)
+        );
+
+        skin += vec3f(0.05 * foreheadLight);
+
+        let eyeL = (
+            u - vec2f(0.056, 0.016) * bigScale
+        ) * vec2f(1.0, 1.8);
+
+        let eyeR = (
+            u - vec2f(-0.056, 0.016) * bigScale
+        ) * vec2f(1.0, 1.8);
+
+        let socket = exp(
+            -dot(eyeL, eyeL) * 900.0 / (bigScale * bigScale)
+        ) + exp(
+            -dot(eyeR, eyeR) * 900.0 / (bigScale * bigScale)
+        );
+
+        skin = mix(
+            skin,
+            vec3f(0.78, 0.50, 0.20),
+            socket * 0.35
+        );
+
+        let cheekL = u - vec2f(-0.076, -0.022) * bigScale;
+        let cheekR = u - vec2f(0.076, -0.022) * bigScale;
+
+        let blush = exp(
+            -dot(cheekL, cheekL) * 620.0 / (bigScale * bigScale)
+        ) + exp(
+            -dot(cheekR, cheekR) * 620.0 / (bigScale * bigScale)
+        );
+
+        skin = mix(
+            skin,
+            vec3f(0.82, 0.38, 0.42),
+            blush * 0.5
+        );
+
+        let su = vec2f(abs(u.x), u.y);
+
+        let browCT = sdCurveT(
+            su,
+            vec2f(0.020, 0.035) * bigScale,
+            vec2f(0.104, 0.030) * bigScale,
+            0.019 * bigScale
+        );
+
+        let browW = 0.0036
+            * bigScale
+            * sin(clamp(browCT.y * 1.1, 0.0, 1.0) * 3.14159265)
+            * (1.15 - browCT.y * 0.65);
+
+        skin = mix(
+            skin,
+            ink,
+            coverage(browCT.x - browW, aa)
+        );
+
+        let crease = sdCurve(
+            su,
+            vec2f(0.025, 0.018) * bigScale,
+            vec2f(0.092, 0.020) * bigScale,
+            0.008 * bigScale
+        ) - 0.0010 * bigScale;
+
+        skin = mix(
+            skin,
+            ink,
+            coverage(crease, aa) * 0.65
+        );
+
+        let lidCT = sdCurveT(
+            su,
+            vec2f(0.023, 0.010) * bigScale,
+            vec2f(0.095, 0.012) * bigScale,
+            -0.013 * bigScale
+        );
+
+        let lidW = 0.0038
+            * bigScale
+            * sin(lidCT.y * 3.14159265);
+
+        skin = mix(
+            skin,
+            ink * 0.6,
+            coverage(lidCT.x - lidW, aa)
+        );
+
+        for (var i = 0; i < 6; i++) {
+            let ft = 0.16 + f32(i) * 0.14;
+
+            let lp0 = mix(
+                vec2f(0.023, 0.010) * bigScale,
+                vec2f(0.095, 0.012) * bigScale,
+                ft
+            ) + vec2f(
+                0.0,
+                -0.013 * bigScale * 4.0 * ft * (1.0 - ft)
+            );
+
+            let ang = -1.75 + ft * 0.65;
+
+            let lp1 = lp0
+                + vec2f(cos(ang), sin(ang)) * 0.013 * scale;
+
+            let lash = sdCurveT(
+                su,
+                lp0,
+                lp1,
+                0.002 * bigScale
+            );
+
+            skin = mix(
+                skin,
+                ink * 0.6,
+                coverage(
+                    lash.x
+                    - 0.0014 * bigScale * (1.0 - lash.y),
+                    aa
+                )
+            );
+        }
+
+        let dBridge = sdCurve(
+            u,
+            vec2f(-0.020, 0.035) * bigScale,
+            vec2f(-0.009, -0.025) * bigScale,
+            0.004 * bigScale
+        ) - 0.0013 * bigScale;
+
+        let dTip = sdCurve(
+            u,
+            vec2f(-0.016, -0.027) * bigScale,
+            vec2f(0.016, -0.027) * bigScale,
+            -0.006 * bigScale
+        ) - 0.0014 * bigScale;
+
+        let dNostL = length(
+            u - vec2f(-0.013, -0.026) * bigScale
+        ) - 0.0026 * bigScale;
+
+        let dNostR = length(
+            u - vec2f(0.013, -0.026) * bigScale
+        ) - 0.0026 * bigScale;
+
+        let noseHighlight = exp(
+            -dot(
+                u - vec2f(0.0, -0.032) * bigScale,
+                u - vec2f(0.0, -0.032) * bigScale
+            ) * 4500.0 / (bigScale * bigScale)
+        );
+
+        skin = mix(
+            skin,
+            vec3f(0.76, 0.48, 0.20),
+            noseHighlight * 0.45
+        );
+
+        skin = mix(
+            skin,
+            ink,
+            coverage(
+                min(
+                    min(dBridge, dTip),
+                    min(dNostL, dNostR)
+                ),
+                aa
+            ) * 0.85
+        );
+
+        let mouth = u - vec2f(0.0, -0.066) * bigScale;
+        let sm = vec2f(abs(mouth.x), mouth.y);
+
+        if (
+            sm.x < 0.036 * bigScale
+            && abs(mouth.y) < 0.022 * bigScale
+        ) {
+            let xN = clamp(
+                sm.x / (0.033 * bigScale),
+                0.0,
+                1.0
+            );
+
+            let topY = mix(
+                0.009 * bigScale
+                    + 0.006 * bigScale
+                    * sin(
+                        clamp(xN * 2.6, 0.0, 1.0)
+                        * 3.14159265
+                    ),
+                0.001 * bigScale,
+                smoothstep(0.32, 1.0, xN)
+            );
+
+            let midY = 0.001 * bigScale * xN
+                - 0.0015 * bigScale * (1.0 - xN * xN);
+
+            let botY = -0.015 * bigScale
+                * (1.0 - pow(xN, 1.8))
+                + 0.001 * bigScale * xN;
+
+            let edgeX = smoothstep(
+                0.034 * bigScale,
+                0.031 * bigScale,
+                sm.x
+            );
+
+            let inUpper = coverage(
+                mouth.y - topY,
+                aa
+            ) * coverage(
+                midY - mouth.y,
+                aa
+            ) * edgeX;
+
+            let inLower = coverage(
+                mouth.y - midY,
+                aa
+            ) * coverage(
+                botY - mouth.y,
+                aa
+            ) * edgeX;
+
+            let upperLip = vec3f(0.64, 0.24, 0.30);
+
+            let lowerLight = exp(
+                -dot(
+                    mouth - vec2f(0.006, -0.007) * bigScale,
+                    mouth - vec2f(0.006, -0.007) * bigScale
+                ) * 18000.0 / (bigScale * bigScale)
+            );
+
+            let lowerLip = mix(
+                vec3f(0.78, 0.34, 0.40),
+                vec3f(0.94, 0.68, 0.68),
+                lowerLight
+            );
+
+            skin = mix(
+                skin,
+                upperLip,
+                inUpper
+            );
+
+            skin = mix(
+                skin,
+                lowerLip,
+                inLower
+            );
+
+            let dLipOut = max(
+                min(
+                    abs(mouth.y - topY),
+                    min(
+                        abs(mouth.y - botY),
+                        abs(mouth.y - midY) - 0.0005 * bigScale
+                    )
+                ),
+                sm.x - 0.033 * bigScale
+            );
+
+            skin = mix(
+                skin,
+                ink * 0.7,
+                coverage(
+                    dLipOut - 0.0010 * bigScale,
+                    aa
+                )
+            );
+        }
+
+        let chinLight = exp(
+            -dot(
+                (u - vec2f(0.0, -0.095) * bigScale)
+                * vec2f(1.0, 2.2),
+                (u - vec2f(0.0, -0.095) * bigScale)
+                * vec2f(1.0, 2.2)
+            ) * 3500.0 / (bigScale * bigScale)
+        );
+
+        skin = mix(
+            skin,
+            vec3f(0.75, 0.46, 0.20),
+            chinLight * 0.4
+        );
+
+        let star = compassStarMask(
+            u - vec2f(0.0, 0.082) * bigScale,
+            0.035 * bigScale,
+            7.5
+        );
+
+        skin = mix(
+            skin,
+            ink,
+            coverage(star, aa) * 0.9
+        );
+
+        let starCenter = length(
+            u - vec2f(0.0, 0.082) * bigScale
+        ) - 0.005 * bigScale;
+
+        skin = mix(
+            skin,
+            vec3f(1.0, 0.95, 0.75),
+            coverage(starCenter, aa)
+        );
+
+        col = paintInk(
+            col,
+            skin,
+            dFace,
+            aa,
+            0.0022 * bigScale,
+            ink,
+            grain
+        );
+
+        return col;
+    }
+
+    fn drawBotanicalFoliage(
+        bg: vec3f,
+        p: vec2f,
+        time: f32,
+        aa: f32,
+        ink: vec3f,
+        grain: f32,
+        aspect: f32
+    ) -> vec3f {
+
+        var col = bg;
+
+        let sway = sin(time * 0.6) * 0.015;
+
+        let wOut = vec3f(0.98, 0.95, 0.88);
+        let wIn = vec3f(0.85, 0.80, 0.70);
+
+        let pOut = vec3f(0.86, 0.36, 0.62);
+        let pIn = vec3f(0.58, 0.12, 0.38);
+
+        let mOut = vec3f(0.72, 0.18, 0.44);
+        let mIn = vec3f(0.44, 0.05, 0.24);
+
+        for (var row = 0; row < 5; row++) {
+            let fy = -1.02 + f32(row) * 0.21;
+            let cols = 5 - row;
+
+            for (var colCount = 0; colCount < cols; colCount++) {
+                let fi = f32(row * 10 + colCount);
+
+                var fx = -0.92 * aspect
+                    + f32(colCount) * 0.145 * aspect;
+
+                fx += 0.02 * sin(
+                    f32(row) * 3.0 + f32(colCount)
+                );
+
+                let r = 0.11
+                    + 0.035 * hash21(
+                        vec2f(f32(row), f32(colCount))
+                    );
+
+                let isPink = hash21(vec2f(fi, 6.2)) > 0.45;
+                let isMagenta = hash21(vec2f(fi, 9.2)) > 0.74;
+
+                let baseOuter = select(
+                    wOut,
+                    pOut,
+                    isPink
+                );
+
+                let baseInner = select(
+                    wIn,
+                    pIn,
+                    isPink
+                );
+
+                let petalOuter = select(
+                    baseOuter,
+                    mOut,
+                    isMagenta
+                );
+
+                let petalInner = select(
+                    baseInner,
+                    mIn,
+                    isMagenta
+                );
+
+                col = flower(
+                    col,
+                    p,
+                    vec2f(fx, fy + sway),
+                    r,
+                    11.0 + (fi - floor(fi / 4.0) * 4.0),
+                    petalOuter,
+                    petalInner,
+                    0.85 + 0.1 * sin(fi),
+                    fi * 1.5,
+                    aa,
+                    ink,
+                    grain
+                );
+            }
+        }
+
+        for (var row = 0; row < 5; row++) {
+            let fy = -1.02 + f32(row) * 0.21;
+            let cols = 5 - row;
+
+            for (var colCount = 0; colCount < cols; colCount++) {
+                let fi = f32(row * 10 + colCount) + 70.0;
+
+                var fx = aspect * (
+                    0.92 - f32(colCount) * 0.145
+                );
+
+                fx += 0.02 * cos(
+                    f32(row) * 3.0 + f32(colCount)
+                );
+
+                let r = 0.11
+                    + 0.035 * hash21(
+                        vec2f(f32(row), f32(colCount))
+                    );
+
+                let isPink = hash21(vec2f(fi, 6.2)) > 0.45;
+                let isMagenta = hash21(vec2f(fi, 9.2)) > 0.74;
+
+                let baseOuter = select(wOut, pOut, isPink);
+                let baseInner = select(wIn, pIn, isPink);
+
+                let petalOuter = select(baseOuter, mOut, isMagenta);
+                let petalInner = select(baseInner, mIn, isMagenta);
+
+                col = flower(
+                    col,
+                    p,
+                    vec2f(fx, fy + sway),
+                    r,
+                    11.0 + (fi - floor(fi / 4.0) * 4.0),
+                    petalOuter,
+                    petalInner,
+                    0.85 + 0.1 * sin(fi),
+                    fi * 1.5,
+                    aa,
+                    ink,
+                    grain
+                );
+            }
+        }
+
+        col = drawMushroom(
+            col, p,
+            vec2f(-0.35 * aspect, -0.42),
+            vec2f(-0.39 * aspect, -1.15),
+            0.22, 0.15, -0.05, -0.03, 112.4,
+            aa, ink, grain
+        );
+
+        col = drawMushroom(
+            col, p,
+            vec2f(-0.55 * aspect, -0.50),
+            vec2f(-0.58 * aspect, -1.15),
+            0.17, 0.12, 0.08, 0.02, 14.1,
+            aa, ink, grain
+        );
+
+        col = drawMushroom(
+            col, p,
+            vec2f(-0.45 * aspect, -0.62),
+            vec2f(-0.48 * aspect, -1.15),
+            0.10, 0.07, -0.04, -0.01, 8.4,
+            aa, ink, grain
+        );
+
+        col = drawMushroom(
+            col, p,
+            vec2f(-0.24 * aspect, -0.56),
+            vec2f(-0.26 * aspect, -1.15),
+            0.14, 0.09, 0.12, -0.02, 92.6,
+            aa, ink, grain
+        );
+
+        col = drawMushroom(
+            col, p,
+            vec2f(-0.16 * aspect, -0.68),
+            vec2f(-0.18 * aspect, -1.15),
+            0.08, 0.05, -0.10, 0.05, 5.2,
+            aa, ink, grain
+        );
+
+        col = drawMushroom(
+            col, p,
+            vec2f(0.35 * aspect, -0.46),
+            vec2f(0.31 * aspect, -1.15),
+            0.23, 0.15, 0.04, 0.02, 54.3,
+            aa, ink, grain
+        );
+
+        col = drawMushroom(
+            col, p,
+            vec2f(0.18 * aspect, -0.55),
+            vec2f(0.15 * aspect, -1.15),
+            0.15, 0.10, -0.08, -0.04, 21.7,
+            aa, ink, grain
+        );
+
+        col = drawMushroom(
+            col, p,
+            vec2f(0.42 * aspect, -0.64),
+            vec2f(0.39 * aspect, -1.15),
+            0.11, 0.07, 0.05, 0.01, 142.0,
+            aa, ink, grain
+        );
+
+        col = drawMushroom(
+            col, p,
+            vec2f(0.50 * aspect, -0.58),
+            vec2f(0.46 * aspect, -1.15),
+            0.12, 0.08, -0.12, 0.03, 11.2,
+            aa, ink, grain
+        );
+
+        for (var sideIndex = 0; sideIndex < 2; sideIndex++) {
+            let side = select(
+                -1.0,
+                1.0,
+                sideIndex == 1
+            );
+
+            let vine = hourglassVine(
+                p,
+                side,
+                time,
+                aspect
+            );
+
+            let dVine = vine.x
+                - 0.015 * (1.15 - vine.y * 0.45);
+
+            let vineColor = mix(
+                vec3f(0.12, 0.22, 0.10),
+                vec3f(0.24, 0.38, 0.18),
+                vine.y
+            );
+
+            col = paintInk(
+                col,
+                vineColor,
+                dVine,
+                aa,
+                0.0016,
+                ink,
+                grain
+            );
+
+            for (var i = 0; i < 24; i++) {
+                let lt = f32(i) / 23.0;
+
+                let leafRoot = vinePoint(
+                    lt,
+                    side,
+                    time,
+                    aspect
+                );
+
+                let nextPt = vinePoint(
+                    min(lt + 0.01, 1.0),
+                    side,
+                    time,
+                    aspect
+                );
+
+                let tangent = normalize(
+                    nextPt - leafRoot + vec2f(0.00001)
+                );
+
+                let normal = vec2f(
+                    -tangent.y,
+                    tangent.x
+                );
+
+                let sideSign = select(
+                    -1.0,
+                    1.0,
+                    (i % 2) == 0
+                );
+
+                let leafDir = normalize(
+                    tangent * 0.3
+                    + normal * sideSign * 0.95
+                );
+
+                let leafAngle = atan2(
+                    leafDir.y,
+                    leafDir.x
+                );
+
+                let lp = rot2(
+                    p - leafRoot,
+                    -leafAngle
+                );
+
+                let lSize = 0.092 * (
+                    0.65 + 0.35 * sin(lt * 3.14159265)
+                );
+
+                let dL = sdLeaf(
+                    lp,
+                    lSize,
+                    lSize * 0.38
+                );
+
+                let leafColor = mix(
+                    vec3f(0.15, 0.26, 0.14),
+                    vec3f(0.32, 0.46, 0.22),
+                    clamp(
+                        lp.x / lSize + lp.y * 5.0,
+                        0.0,
+                        1.0
+                    )
+                );
+
+                col = paintInk(
+                    col,
+                    leafColor,
+                    dL,
+                    aa,
+                    0.0012,
+                    ink,
+                    grain
+                );
+
+                let vein = abs(lp.y) - 0.001;
+
+                col = mix(
+                    col,
+                    ink,
+                    coverage(vein, aa * 1.5)
+                    * select(0.0, 1.0, lp.x < lSize * 0.85)
+                );
+            }
+        }
+
+        col = butterfly(
+            col, p,
+            vec2f(-0.618 * aspect, 0.618 + sway),
+            0.22, 0.135, time + 1.2,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(0.618 * aspect, 0.618 + sway),
+            -0.22, 0.135, time + 3.2,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(-0.382 * aspect, 0.382 + sway),
+            -0.15, 0.115, time + 0.2,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(0.382 * aspect, 0.382 + sway),
+            0.15, 0.115, time + 2.2,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(-0.618 * aspect, 0.236 + sway),
+            0.54, 0.138, time * 0.9,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(0.618 * aspect, 0.236 + sway),
+            -0.54, 0.138, time * 1.2,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(-0.382 * aspect, -0.236 + sway),
+            -0.42, 0.095, time * 1.1,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(0.382 * aspect, -0.236 + sway),
+            0.42, 0.095, time * 1.5,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(-0.618 * aspect, -0.618 + sway),
+            0.48, 0.110, time * 0.8,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(0.618 * aspect, -0.618 + sway),
+            -0.48, 0.110, time * 2.1,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(-0.854 * aspect, 0.080 + sway),
+            -0.32, 0.108, time + 2.5,
+            aa, ink, grain
+        );
+
+        col = butterfly(
+            col, p,
+            vec2f(0.854 * aspect, 0.080 + sway),
+            0.32, 0.108, time + 1.5,
+            aa, ink, grain
+        );
+
+        return col;
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+
+        let res = max(
+            sunbird.resolution,
+            vec2f(1.0)
+        );
+
+let p = vec2f(
+    (pos.x - 0.5 * res.x) / (0.5 * res.y),
+    (0.5 * res.y - pos.y) / (0.5 * res.y)
+);
+
+        let aspect = res.x / res.y;
+        let aa = 2.0 / res.y;
+        let time = sunbird.time;
+
+        let grain = grainAt(pos.xy);
+
+        var responsiveScale = 1.0;
+
+        if (aspect < 0.65) {
+            responsiveScale = 0.76;
+        } else if (aspect < 1.25) {
+            responsiveScale = mix(
+                0.76,
+                1.0,
+                (aspect - 0.65) / 0.6
+            );
+        }
+
+        let ink = vec3f(
+            0.16,
+            0.10,
+            0.08
+        );
+
+        var col = backgroundMarble(
+            p,
+            time,
+            grain
+        );
+
+        col = drawHeroSun(
+            col,
+            p,
+            time,
+            aa,
+            ink,
+            grain,
+            responsiveScale
+        );
+
+        col = drawBotanicalFoliage(
+            col,
+            p,
+            time,
+            aa,
+            ink,
+            grain,
+            aspect
+        );
+
+        let vig = pos.xy / res * 2.0 - vec2f(1.0);
+
+        col *= 1.0 - dot(vig, vig) * 0.11;
+
+        col = pow(
+            clamp(
+                col,
+                vec3f(0.0),
+                vec3f(1.0)
+            ),
+            vec3f(0.96)
+        );
+
+        let stipple = 1.0 - 0.08 * (
+            grain
+            + 0.5 * grainAt(pos.xy * 0.45)
+        );
+
+        col *= stipple;
+
+        return vec4f(
+            col,
+            1.0
+        );
+    }
+}
