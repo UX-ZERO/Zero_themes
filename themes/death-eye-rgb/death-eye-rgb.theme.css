@@ -1,0 +1,274 @@
+/**
+ * @name Death Eye RGB
+ * @description Rainbow-shifting pixelated eye opening in swirling tendril terrain with chromatic aberration and noise grain.
+ * @author Toxin.Zero
+ * @version 1.2.4
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(10 6 18 / 26%);
+    --bg-secondary: rgb(12 7 22 / 20%);
+    --bg-primary: rgb(14 8 24 / 15%);
+
+    --bg-elevated: rgb(18 10 30 / 96%);
+    --modal-background: rgb(12 6 20 / 98%);
+
+    --accent-color: #c84bff;
+    --text-normal: #f7f2ff;
+    --text-muted: #c9bedb;
+
+    --ui-border-color: rgb(200 75 255 / 28%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #130821;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(200 75 255 / 14%);
+    --background-modifier-active: rgb(200 75 255 / 21%);
+    --background-modifier-selected: rgb(200 75 255 / 27%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #fbf8ff;
+    --header-secondary: #c9bedb;
+    --text-link: #7ce8ff;
+
+    --channels-default: #c9bedb;
+    --channel-icon: #a986cc;
+
+    --interactive-normal: #e6dcf5;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff7ae6;
+    --interactive-muted: #6e5d85;
+
+    --button-filled-brand-background: #7b1bc2;
+    --button-filled-brand-background-hover: #9d2ae8;
+    --button-filled-brand-background-active: #57108c;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #7b1bc2;
+    --control-primary-background-hover: #9d2ae8;
+    --control-primary-background-active: #57108c;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(15 8 25 / 91%);
+    --input-background: rgb(15 8 25 / 91%);
+
+    --scrollbar-thin-thumb: #631d9c;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #631d9c;
+    --scrollbar-auto-track: #090412;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #7b1bc2;
+    --brand-experiment-600: #57108c;
+}
+
+@shader background {
+    const PI: f32 = 3.14159265359;
+    const VIEW_ZOOM: f32 = 0.62;
+    const WOBBLE_SPEED: f32 = 1.0;
+    const WOBBLE_AMPLITUDE: f32 = 0.1;
+    const BG_SCROLL_SPEED: f32 = 0.01;
+    const BG_SWIRL: f32 = 0.3;
+    const BG_WARP: f32 = 1.5;
+    const BG_ZOOM: f32 = 2.0;
+    const VEINOOM: f32 = 4.0;
+    const RAINBOW_SPEED: f32 = 0.14;
+    const INVERSE_CHROMA_OFF: f32 = 420.0;
+    const NOISE_STRENGTH: f32 = 0.08;
+    const NOISE_SCROLL: f32 = 0.1;
+    const PIXELIZE: f32 = 10.0;
+    const QUANTIZE: f32 = 10.0;
+
+    fn hash31(p_in: vec3f) -> f32 {
+        var p3 = fract(p_in * 0.1031);
+        p3 += dot(p3, p3.yzx + vec3f(33.33));
+        return fract((p3.x + p3.y) * p3.z);
+    }
+
+    fn tex3d_noise(uvw: vec3f) -> f32 {
+        let i = floor(uvw);
+        let f = fract(uvw);
+
+        let n000 = hash31(i + vec3f(0.0, 0.0, 0.0));
+        let n100 = hash31(i + vec3f(1.0, 0.0, 0.0));
+        let n010 = hash31(i + vec3f(0.0, 1.0, 0.0));
+        let n110 = hash31(i + vec3f(1.0, 1.0, 0.0));
+        let n001 = hash31(i + vec3f(0.0, 0.0, 1.0));
+        let n101 = hash31(i + vec3f(1.0, 0.0, 1.0));
+        let n011 = hash31(i + vec3f(0.0, 1.0, 1.0));
+        let n111 = hash31(i + vec3f(1.0, 1.0, 1.0));
+
+        let c00 = mix(n000, n100, f.x);
+        let c10 = mix(n010, n110, f.x);
+        let c01 = mix(n001, n101, f.x);
+        let c11 = mix(n011, n111, f.x);
+
+        let c0 = mix(c00, c10, f.y);
+        let c1 = mix(c01, c11, f.y);
+
+        return mix(c0, c1, f.z);
+    }
+
+    fn hsv2rgb(c: vec3f) -> vec3f {
+        let k = vec4f(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+        let p = abs(fract(c.xxx + k.xyz) * 6.0 - k.www);
+        return c.z * mix(k.xxx, clamp(p - k.xxx, vec3f(0.0), vec3f(1.0)), c.y);
+    }
+
+    fn rainbow_tint(hue_phase: f32, sat: f32, val: f32) -> vec3f {
+        return hsv2rgb(vec3f(fract(hue_phase), clamp(sat, 0.0, 1.0), clamp(val, 0.0, 1.0)));
+    }
+
+    fn noise_field(uvw_in: vec3f, iTime: f32) -> f32 {
+        let uvw = uvw_in * BG_ZOOM;
+        let i = floor(uvw);
+        let f_raw = fract(uvw);
+        let f = f_raw * f_raw * f_raw * (f_raw * (f_raw * 6.0 - vec3f(15.0)) + vec3f(10.0));
+        let sample_coord = (i + f + vec3f(0.5)) / 32.0 - vec3f(iTime * BG_SCROLL_SPEED);
+        return tex3d_noise(sample_coord * 32.0);
+    }
+
+    fn height_field(p: vec2f, iTime: f32) -> f32 {
+        let r = max(length(p), 1e-4);
+        let log_r = log(r);
+        let a = BG_SWIRL * log_r + log_r * log_r;
+
+        let s = sin(a);
+        let c = cos(a);
+        let rot_m = mat2x2<f32>(
+            vec2f(c, s),
+            vec2f(-s, c)
+        );
+        let dir = rot_m * (p / r);
+
+        var q = vec3f(dir * r, log_r);
+        let offset = vec3f(
+            noise_field(q + vec3f(17.0), iTime),
+            noise_field(q - vec3f(3.0), iTime),
+            noise_field(q + vec3f(3.0), iTime)
+        );
+        q += offset * (sin(iTime) + 1.0) * BG_WARP;
+        q.z -= iTime * BG_SCROLL_SPEED + log_r * BG_SWIRL;
+
+        return noise_field(q, iTime);
+    }
+
+    fn calculate_inside_lid(p_in: vec2f, iTime: f32) -> vec3f {
+        var p = p_in / VIEW_ZOOM;
+        let xwobble = sin(iTime * WOBBLE_SPEED) * WOBBLE_AMPLITUDE;
+        let ywobble = sin(iTime * WOBBLE_SPEED * 2.0) * WOBBLE_AMPLITUDE / 10.0;
+        p.x += xwobble;
+        p.y += ywobble;
+
+        let iris_size: f32 = 0.2;
+        let iris_border: f32 = 0.01;
+        let band_size = (iris_size / 5.0) * (sin(iTime) * 0.2 + 0.5);
+        let scroll_speed: f32 = 1.5;
+        let scroll = iTime * scroll_speed;
+        let r = length(p);
+
+        var result = vec3f(1.0);
+        if (r + abs(p.x) - 0.1 < iris_size) {
+            result = vec3f(sin(r / max(band_size, 1e-4) + scroll));
+        } else if (r < iris_size + iris_border) {
+            return vec3f(0.0);
+        } else {
+            result = vec3f(1.0);
+        }
+
+        p.y -= ywobble;
+
+        let ydepth = abs(p.y);
+        let xdepth = pow(max(abs(p.x) * 0.8, 0.0), PI / 2.0);
+        result -= vec3f(ydepth + xdepth);
+        result = pow(max(result, vec3f(0.0)), vec3f(1.8));
+
+        let vein = 1.0 - smoothstep(0.0, 0.02, abs(noise_field(vec3f(p * VEINOOM, 0.0), iTime) - 0.5));
+        let iris_hue = iTime * RAINBOW_SPEED + r * 2.4 + atan2(p.y, p.x) * 0.15;
+        let eye_col = rainbow_tint(iris_hue, 0.92, 0.98);
+        return max(result * eye_col - vec3f(vein), vec3f(0.0));
+    }
+
+    fn calculate_outside_lid(p: vec2f, iTime: f32) -> vec3f {
+        let h = height_field(p, iTime);
+        let light_pos = normalize(vec3f(1.0, 1.0, 0.0));
+        let step_e: f32 = 0.02;
+
+        let hx = (h - height_field(p + vec2f(step_e), iTime)) / step_e;
+        let hy = (h - height_field(p - vec2f(step_e), iTime)) / step_e;
+        let n = normalize(vec3f(hx, hy, 1.0));
+
+        let shade = max(dot(n, light_pos), 0.0);
+        let tendril_hue = iTime * RAINBOW_SPEED + length(p) * 0.45 + h * 0.65;
+        let tendril_col = rainbow_tint(tendril_hue, 0.82, 1.0);
+        return vec3f(shade) * tendril_col;
+    }
+
+    fn lid_at(x: f32, open_amt: f32, iTime: f32) -> f32 {
+        let arch = pow(max(1.0 - x * x, 0.0), 1.2);
+        let ripple = abs(sin(abs(x * 2.0 + iTime * 3.0 + 15.0)) * 0.1 + cos(abs(x * 5.0 + iTime)) * 0.2);
+        return open_amt * (arch + ripple);
+    }
+
+    fn lid_dst(p: vec2f, open_amt: f32, iTime: f32) -> f32 {
+        let denom = max(lid_at(p.x, open_amt, iTime), 1e-4);
+        return 1.0 - abs(p.y) / denom;
+    }
+
+    fn render_eye_base(frag_coord: vec2f, res: vec2f, iTime: f32) -> vec3f {
+        let open_amt = max(0.8 * (1.0 - pow(1.0 - clamp((iTime - 7.0) / 2.0, 0.0, 1.0), 3.0)), 0.001);
+        let base_p = (frag_coord / res.y) * 2.0 - vec2f(res.x / res.y, 1.0);
+        let p = base_p / VIEW_ZOOM;
+
+        let wobp = vec2f(
+            p.x + sin(iTime * WOBBLE_SPEED) * WOBBLE_AMPLITUDE,
+            p.y + sin(iTime * WOBBLE_SPEED * 2.0) * WOBBLE_AMPLITUDE / 5.0
+        );
+
+        let lid = lid_at(wobp.x, open_amt, iTime);
+        let borderwidth: f32 = 0.15;
+        let insidelid = abs(wobp.y) < lid;
+        let q = wobp / (1.0 + borderwidth);
+
+        if (insidelid) {
+            return calculate_inside_lid(base_p, iTime);
+        }
+
+        var o = calculate_outside_lid(p, iTime);
+        let rim_hue = iTime * RAINBOW_SPEED + abs(p.x) * 0.5 + 0.25;
+        let rim_col = rainbow_tint(rim_hue, 0.75, 1.0);
+        let edge_mix = 1.0 - min(pow(max(1.0 - lid_dst(q, open_amt, iTime), 0.0), 2.0), 1.0);
+        o = mix(o, rim_col, edge_mix);
+        return o;
+    }
+
+    @fragment
+    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let frag_coord = vec2f(pos.x, res.y - pos.y);
+
+        let pf = floor(frag_coord / PIXELIZE) * PIXELIZE;
+        let uv = pf / res;
+
+        let off = vec2f(1.0 / INVERSE_CHROMA_OFF);
+        let c = render_eye_base(pf, res, iTime);
+        let r = render_eye_base(max(pf - off * res, vec2f(0.0)), res, iTime).r;
+        let g = render_eye_base(min(pf + off * res, res), res, iTime).g;
+
+        var o = vec3f(r, g, c.b);
+        let n = tex3d_noise(vec3f((uv + vec2f(iTime * NOISE_SCROLL)) * 16.0, iTime * 0.5)) * NOISE_STRENGTH;
+        o -= vec3f(n);
+        o = floor(o * QUANTIZE) / QUANTIZE;
+
+        return vec4f(clamp(o, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
