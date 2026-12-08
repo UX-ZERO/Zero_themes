@@ -1,0 +1,493 @@
+/**
+ * @name INF-ROOM-12
+ * @description Infinite RGB geometric dimension with slowly shifting rainbow neon illumination.
+ * @author Toxin.Zero
+ * @tags abstract, retro
+ * @version 1.2.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: #000000;
+
+    --bg-tertiary: rgb(3 5 14 / 30%);
+    --bg-secondary: rgb(4 7 17 / 23%);
+    --bg-primary: rgb(2 4 11 / 15%);
+    --bg-elevated: #080d1b;
+    --modal-background: #060a15;
+
+    --accent-color: #bf65ff;
+
+    --text-normal: #f5efff;
+    --text-muted: #b0a1c9;
+
+    --ui-border-color: rgb(191 101 255 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #030613;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(191 101 255 / 9%);
+    --background-modifier-active: rgb(191 101 255 / 15%);
+    --background-modifier-selected: rgb(191 101 255 / 20%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #c9b5ed;
+    --text-link: #80e8ff;
+
+    --channels-default: #a99cbd;
+    --channel-icon: #a99cbd;
+
+    --interactive-normal: #d3c7e9;
+    --interactive-hover: #ffffff;
+    --interactive-active: #c77bff;
+    --interactive-muted: #625475;
+
+    --button-filled-brand-background: #7136a8;
+    --button-filled-brand-background-hover: #a04de0;
+    --button-filled-brand-background-active: #54277e;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #7136a8;
+    --control-primary-background-hover: #a04de0;
+    --control-primary-background-active: #54277e;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: #060713;
+    --input-background: #060713;
+
+    --scrollbar-thin-thumb: #49316b;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #49316b;
+    --scrollbar-auto-track: #02040b;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #7136a8;
+    --brand-experiment-600: #54277e;
+}
+
+@shader background {
+
+    fn hash21(p: vec2f) -> f32 {
+        return fract(
+            sin(dot(p, vec2f(127.1, 311.7)))
+            * 43758.5453
+        );
+    }
+
+    fn hash31(p: vec3f) -> f32 {
+        return fract(
+            sin(dot(p, vec3f(127.1, 311.7, 74.7)))
+            * 43758.5453
+        );
+    }
+
+    fn distanceField(p: vec3f) -> f32 {
+        var m = abs(
+            fract(p + vec3f(0.5)) - vec3f(0.5)
+        );
+
+        m = min(m, m.yzx);
+
+        return 0.4 - max(
+            m.x,
+            max(m.y, m.z)
+        );
+    }
+
+    fn edgeDistance(p: vec3f) -> f32 {
+        var m = abs(
+            vec3f(0.4)
+            - abs(
+                fract(p + vec3f(0.5))
+                - vec3f(0.5)
+            )
+        );
+
+        m = max(m, m.yzx);
+
+        return min(
+            m.x,
+            min(m.y, m.z)
+        );
+    }
+
+    fn rotateX(p: vec3f, a: f32) -> vec3f {
+        let c = cos(a);
+        let s = sin(a);
+
+        return vec3f(
+            p.x,
+            c * p.y + s * p.z,
+            -s * p.y + c * p.z
+        );
+    }
+
+    fn rotateZ(p: vec3f, a: f32) -> vec3f {
+        let c = cos(a);
+        let s = sin(a);
+
+        return vec3f(
+            c * p.x + s * p.y,
+            -s * p.x + c * p.y,
+            p.z
+        );
+    }
+
+    fn hsvToRgb(h: f32, saturation: f32, value: f32) -> vec3f {
+        let p = abs(
+            fract(
+                h + vec3f(0.0, 0.666667, 0.333333)
+            ) * 6.0 - vec3f(3.0)
+        );
+
+        return value * mix(
+            vec3f(1.0),
+            clamp(p - vec3f(1.0), vec3f(0.0), vec3f(1.0)),
+            saturation
+        );
+    }
+
+    fn square(x: f32) -> f32 {
+        return x * x;
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+
+        let res = max(
+            sunbird.resolution,
+            vec2f(1.0)
+        );
+
+        let time = sunbird.time;
+
+        var uv = (
+            2.0 * pos.xy / res
+        ) - vec2f(1.0);
+
+        let aspect = res.x / res.y;
+
+        uv.x *= aspect;
+
+        let curvature = dot(uv, uv);
+
+        uv *= 1.0 + curvature * 0.018;
+
+        let screen = uv;
+
+        var dir = normalize(
+            vec3f(screen, -1.0)
+        );
+
+        let absDirZ = max(
+            abs(dir.z),
+            0.001
+        );
+
+        dir = rotateZ(
+            dir,
+            time * 0.141
+        );
+
+        dir = rotateX(
+            dir,
+            time * 0.0314
+        );
+
+        dir = normalize(dir);
+
+        let observer = vec3f(
+            0.3 * cos(time * 0.17),
+            0.3 * sin(time * 0.13),
+            fract(time)
+        );
+
+        let pixelSeed = hash31(
+            vec3f(
+                floor(pos.x),
+                floor(pos.y),
+                12.0
+            )
+        );
+
+        var travel = pixelSeed * 0.20;
+
+        var steps = 0;
+
+        var distance = 0.0;
+
+        for (var i = 0; i < 40; i++) {
+
+            distance = distanceField(
+                observer + travel * dir
+            );
+
+            if (distance < 0.001) {
+                break;
+            }
+
+            travel += distance;
+
+            steps = i + 1;
+
+            if (travel > 35.0) {
+                break;
+            }
+        }
+
+        let hitPosition =
+            observer + travel * dir;
+
+        let edge = edgeDistance(
+            hitPosition
+        );
+
+        let edgeMetric =
+            res.y * edge
+            / max(
+                travel * absDirZ,
+                0.001
+            );
+
+        let face = smoothstep(
+            0.0,
+            3.0,
+            edgeMetric
+        );
+
+        let thinEdge = 1.0 - smoothstep(
+            0.08,
+            0.95,
+            edgeMetric
+        );
+
+        let mediumEdge = 1.0 - smoothstep(
+            0.35,
+            2.5,
+            edgeMetric
+        );
+
+        let ao = 1.0 - 0.018 * f32(steps);
+
+        let fog = 1.0 - exp(
+            -0.19 * travel
+        );
+
+        let spatialPhase =
+            hitPosition.x * 0.035
+            + hitPosition.y * 0.025
+            + hitPosition.z * 0.018;
+
+        let colorPhase =
+            time * 0.012
+            + spatialPhase;
+
+        let hue = fract(colorPhase);
+
+        let baseRainbow = hsvToRgb(
+            hue,
+            0.94,
+            1.0
+        );
+
+        let secondaryRainbow = hsvToRgb(
+            hue + 0.13,
+            0.96,
+            1.0
+        );
+
+        let tertiaryRainbow = hsvToRgb(
+            hue + 0.27,
+            0.93,
+            1.0
+        );
+
+        let fourthRainbow = hsvToRgb(
+            hue + 0.43,
+            0.98,
+            1.0
+        );
+
+        let faceRainbow = hsvToRgb(
+            hue + 0.08,
+            0.90,
+            0.65
+        );
+
+        let colorVariation = 0.5 + 0.5 * sin(
+            hitPosition.x * 0.7
+            + hitPosition.y * 0.45
+            + hitPosition.z * 0.55
+        );
+
+        var dynamicColor = mix(
+            baseRainbow,
+            secondaryRainbow,
+            colorVariation * 0.55
+        );
+
+        dynamicColor = mix(
+            dynamicColor,
+            tertiaryRainbow,
+            mediumEdge * 0.20
+        );
+
+        let spectralHighlight = mix(
+            fourthRainbow,
+            baseRainbow,
+            0.5 + 0.5 * sin(
+                time * 0.06
+                + hitPosition.x * 0.4
+            )
+        );
+
+        let faceColor = mix(
+            vec3f(0.012, 0.006, 0.025),
+            faceRainbow,
+            0.36
+        );
+
+        let architecturalGlow =
+            dynamicColor
+            * mediumEdge
+            * 1.50;
+
+        let lineCore =
+            spectralHighlight
+            * thinEdge
+            * 1.65;
+
+        let innerGlow =
+            dynamicColor
+            * exp(-edgeMetric * 0.55)
+            * 0.38;
+
+        let surfaceColor =
+            faceColor * face
+            + architecturalGlow
+            + lineCore
+            + innerGlow;
+
+        let geometricColor =
+            surfaceColor * ao;
+
+        let fogRainbow = hsvToRgb(
+            hue + 0.20,
+            0.85,
+            0.24
+        );
+
+        let fogColor = mix(
+            vec3f(0.003, 0.002, 0.012),
+            fogRainbow,
+            0.65
+        );
+
+        let atmosphericMist =
+            (
+                vec3f(0.65)
+                + 0.35 * abs(dir)
+            ) * fog;
+
+        var color = geometricColor;
+
+        color += atmosphericMist
+            * dynamicColor
+            * 0.28;
+
+        color = mix(
+            color,
+            fogColor,
+            fog * 0.20
+        );
+
+        let distantGlow = exp(
+            -travel * 0.045
+        );
+
+        color += dynamicColor
+            * distantGlow
+            * thinEdge
+            * 0.22;
+
+        color += secondaryRainbow
+            * mediumEdge
+            * 0.16;
+
+        color += fourthRainbow
+            * thinEdge
+            * 0.12;
+
+        let ambientPulse =
+            0.94 + 0.06 * sin(
+                time * 0.16
+            );
+
+        color *= ambientPulse;
+
+        let vignette = smoothstep(
+            0.65,
+            1.85,
+            length(uv)
+        );
+
+        color *= 1.0 - vignette * 0.48;
+
+        let scanline = 0.965 + 0.035 * cos(
+            pos.y * 1.5707963
+        );
+
+        let phosphor = vec3f(
+            1.0 + 0.018 * sin(pos.x * 0.75),
+            1.0 + 0.018 * sin(pos.x * 0.75 + 2.094),
+            1.0 + 0.018 * sin(pos.x * 0.75 + 4.188)
+        );
+
+        let analogNoise = (
+            hash21(
+                floor(pos.xy)
+                + floor(time * 24.0)
+            ) - 0.5
+        ) * 0.009;
+
+        color *= phosphor;
+        color *= scanline;
+
+        color += vec3f(analogNoise);
+
+        color *= (
+            0.82 + 0.18 * sunbird.focused
+        );
+
+        color = max(
+            color,
+            vec3f(0.0)
+        );
+
+        color = color / (
+            vec3f(1.0) + color * 0.55
+        );
+
+        color = pow(
+            clamp(
+                color,
+                vec3f(0.0),
+                vec3f(1.0)
+            ),
+            vec3f(0.86, 0.88, 0.92)
+        );
+
+        return vec4f(
+            color,
+            1.0
+        );
+    }
+}
