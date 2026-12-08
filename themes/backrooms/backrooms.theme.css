@@ -1,0 +1,454 @@
+/**
+ * @name Backrooms
+ * @description The original backrooms photo, an office corridor with aged yellow wallpaper, stained carpet, fluorescent ceiling panels and subtle cinematic camera movement.
+ * @author Toxin.Zero
+ * @tags liminal
+ * @version 1.0.9
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(35 30 12 / 25%);
+    --bg-secondary: rgb(25 22 10 / 20%);
+    --bg-primary: rgb(18 16 8 / 12%);
+
+    --bg-elevated: rgb(28 24 12 / 97%);
+    --modal-background: rgb(20 18 10 / 98%);
+
+    --accent-color: #b6a45a;
+
+    --text-normal: #e9e1c4;
+    --text-muted: #a99d76;
+
+    --ui-border-color: rgb(182 164 90 / 25%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #181609;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(182 164 90 / 12%);
+    --background-modifier-active: rgb(182 164 90 / 18%);
+    --background-modifier-selected: rgb(182 164 90 / 22%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #f4edcf;
+    --header-secondary: #b5a77e;
+    --text-link: #d3c47c;
+
+    --channels-default: #b5a77e;
+    --channel-icon: #928459;
+
+    --interactive-normal: #d9cda6;
+    --interactive-hover: #fff3cb;
+    --interactive-active: #c9b36b;
+    --interactive-muted: #756d50;
+
+    --button-filled-brand-background: #82733d;
+    --button-filled-brand-background-hover: #a18d4b;
+    --button-filled-brand-background-active: #63572f;
+    --button-filled-brand-text: #fff7dc;
+
+    --control-primary-background-default: #82733d;
+    --control-primary-background-hover: #a18d4b;
+    --control-primary-background-active: #63572f;
+    --control-primary-text-default: #fff7dc;
+
+    --channeltextarea-background: rgb(22 19 10 / 94%);
+    --input-background: rgb(22 19 10 / 94%);
+
+    --scrollbar-thin-thumb: #796a38;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #796a38;
+    --scrollbar-auto-track: #151309;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #82733d;
+    --brand-experiment-600: #63572f;
+}
+
+@shader background {
+
+    fn hash21(p: vec2f) -> f32 {
+        return fract(
+            sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453
+        );
+    }
+
+    fn rotate2D(p: vec2f, angle: f32) -> vec2f {
+        let c = cos(angle);
+        let s = sin(angle);
+
+        return vec2f(
+            p.x * c - p.y * s,
+            p.x * s + p.y * c
+        );
+    }
+
+    fn wallpaper(p: vec2f) -> vec3f {
+        let base = vec3f(0.7, 0.7, 0.4);
+
+        let w = abs(fract(p.x) - 0.5);
+
+        let patternA = fract(w + 0.7) < 0.05;
+
+        let patternB =
+            fract(p.x + 0.1) < 0.2 &&
+            fract(p.y) < 0.7;
+
+        let seam = fract(
+            0.5 * p.y
+            + fract(0.5 * floor(p.x))
+            + 0.8 * w
+        );
+
+        let patternC =
+            fract(w + 0.7) > 0.2 &&
+            min(
+                abs(abs(seam - 0.1) - 0.1),
+                0.1
+            ) < 0.06;
+
+        if (patternA || patternB || patternC) {
+            return base - vec3f(0.1);
+        }
+
+        return base;
+    }
+
+    fn ceiling(p: vec2f) -> vec3f {
+        let base = vec3f(0.45, 0.4, 0.2);
+
+        var q = p * vec2f(0.1, 0.25);
+        q += vec2f(2.3, 1.5);
+
+        let fluorescent =
+            abs(q.x - 0.525) < 0.475 &&
+            fract(2.0 * q.y) > 0.1 &&
+            fract(q.y * 0.4) < 0.2;
+
+        if (fluorescent) {
+            return vec3f(0.92, 0.9, 0.76);
+        }
+
+        if (
+            fract(q.x) < 0.05 ||
+            fract(2.0 * q.y) < 0.1
+        ) {
+            return base;
+        }
+
+        return base - vec3f(0.1);
+    }
+
+    fn carpet(p: vec2f) -> vec3f {
+        let base = vec3f(0.4, 0.35, 0.15);
+
+        var q = p * 0.1;
+        q.y += 37.0;
+
+        q = floor(64.0 * q + 132.0) * 0.01;
+
+        let grain = hash21(
+            floor(q * 100.0)
+        );
+
+        let fibers =
+            sin(q.x * 47.0 + sin(q.y * 39.0)) *
+            cos(q.y * 53.0 + q.x * 11.0);
+
+        let mottling =
+            sin(3.0 * q.x) *
+            cos(2.0 * q.y);
+
+        let variation =
+            exp(mottling)
+            + 3.0
+            + fract(grain * 100.0)
+            + fibers * 0.12;
+
+        let dirt = sqrt(max(variation, 0.01));
+
+        return 0.5 * base * dirt;
+    }
+
+    fn shake(t: f32) -> vec3f {
+        let v = vec3f(3.0, 3.0, 2.0);
+
+        return 0.05 * v * sin(
+            0.5 * t * v + vec3f(cos(0.2 * t))
+        ) + vec3f(
+            0.0,
+            0.1 * sin(t),
+            0.0
+        );
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+
+        let res = max(
+            sunbird.resolution,
+            vec2f(1.0)
+        );
+
+        let time = sunbird.time;
+
+        let uv = vec2f(
+            (2.0 * pos.x - res.x) / res.y,
+            (res.y - 2.0 * pos.y) / res.y
+        );
+
+        var camP = vec3f(0.0, 9.0, 0.0);
+        camP += shake(time * 0.35);
+
+        var camV = normalize(
+            vec3f(uv, 0.8)
+        );
+
+        let yaw = 0.025 * sin(time * 0.11);
+        let pitch = 0.012 * sin(time * 0.08);
+
+        let yawed = rotate2D(
+            vec2f(camV.z, camV.x),
+            yaw
+        );
+
+        camV = vec3f(
+            yawed.y,
+            camV.y,
+            yawed.x
+        );
+
+        let pitched = rotate2D(
+            vec2f(camV.z, camV.y),
+            pitch
+        );
+
+        camV = vec3f(
+            camV.x,
+            pitched.y,
+            pitched.x
+        );
+
+        let tilted = rotate2D(
+            camV.xy,
+            0.05
+        );
+
+        camV = normalize(
+            vec3f(tilted, camV.z)
+        );
+
+        var color = vec3f(0.16, 0.14, 0.075);
+        var hitT = 1000000.0;
+
+        if (camV.y < -0.0001) {
+            let t = -camP.y / camV.y;
+
+            if (t > 0.0 && t < hitT) {
+                let hit = camP.xz + camV.xz * t;
+
+                color = carpet(hit);
+                hitT = t;
+            }
+        }
+
+        if (camV.y > 0.0001) {
+            let t = (20.0 - camP.y) / camV.y;
+
+            if (t > 0.0 && t < hitT) {
+                let hit = camP.xz + camV.xz * t;
+
+                color = ceiling(hit)
+                    + vec3f(0.005 * hit.y);
+
+                hitT = t;
+            }
+        }
+
+        if (camV.z > 0.0001) {
+            let t = (64.0 - camP.z) / camV.z;
+
+            if (t > 0.0 && t < hitT) {
+                let hit = camP.xy + camV.xy * t;
+
+                if (
+                    hit.y > 0.0 &&
+                    hit.y < 20.0
+                ) {
+                    let light = 1.3 - 0.03 * distance(
+                        hit,
+                        vec2f(-17.0, 8.0)
+                    );
+
+                    color = wallpaper(hit) * light;
+                    hitT = t;
+                }
+            }
+        }
+
+        if (camV.x < -0.0001) {
+            let t = (-48.0 - camP.x) / camV.x;
+
+            if (t > 0.0 && t < hitT) {
+                let hit = camP.zy + camV.zy * t;
+
+                if (
+                    hit.x > 28.0 &&
+                    hit.x < 44.0 &&
+                    hit.y > 0.0 &&
+                    hit.y < 20.0
+                ) {
+                    color = wallpaper(hit)
+                        + vec3f(1.2 - 0.012 * abs(hit.x + 64.0));
+
+                    hitT = t;
+                }
+            }
+        }
+
+        if (camV.x < -0.0001) {
+            let t = (-16.0 - camP.x) / camV.x;
+
+            if (t > 0.0 && t < hitT) {
+                let hit = camP.zy + camV.zy * t;
+
+                if (
+                    hit.x > 40.0 &&
+                    hit.x < 41.0 &&
+                    hit.y > 0.0 &&
+                    hit.y < 18.0
+                ) {
+                    color = wallpaper(hit);
+                    hitT = t;
+                }
+            }
+        }
+
+        if (camV.z > 0.0001) {
+            let t = (40.0 - camP.z) / camV.z;
+
+            if (t > 0.0 && t < hitT) {
+                let hit = camP.xy + camV.xy * t;
+
+                if (
+                    hit.x > -48.0 &&
+                    hit.x < -16.0 &&
+                    hit.y > 0.0 &&
+                    hit.y < 18.0
+                ) {
+                    color = wallpaper(hit)
+                        + vec3f(0.9 - 0.01 * abs(hit.x - 48.0));
+
+                    hitT = t;
+                }
+            }
+        }
+
+        if (camV.z > 0.0001) {
+            let t = (28.0 - camP.z) / camV.z;
+
+            if (t > 0.0 && t < hitT) {
+                let hit = camP.xy + camV.xy * t;
+
+                if (
+                    hit.x < -48.0 &&
+                    hit.y > 0.0 &&
+                    hit.y < 20.0
+                ) {
+                    color = vec3f(0.5, 0.5, 0.2)
+                        - vec3f(0.01 * hit.y);
+
+                    hitT = t;
+                }
+            }
+        }
+
+        if (camV.x < -0.0001) {
+            let t = (-16.0 - camP.x) / camV.x;
+
+            if (t > 0.0 && t <= hitT) {
+                let hit = camP.zy + camV.zy * t;
+
+                if (
+                    hit.x > 8.0 &&
+                    hit.x < 9.0 &&
+                    hit.y > 0.0 &&
+                    hit.y < 20.0
+                ) {
+                    color = mix(
+                        color,
+                        wallpaper(hit),
+                        clamp(6.0 * hit.y, 0.0, 1.0)
+                    );
+
+                    hitT = t;
+                }
+            }
+        }
+
+        if (camV.z > 0.0001) {
+            let t = (8.0 - camP.z) / camV.z;
+
+            if (t > 0.0 && t <= hitT) {
+                let hit = camP.xy + camV.xy * t;
+
+                if (
+                    (hit.x > 0.0 || hit.x < -16.0) &&
+                    hit.y > 0.0 &&
+                    hit.y < 20.0
+                ) {
+                    color = mix(
+                        color,
+                        wallpaper(hit),
+                        clamp(6.0 * hit.y, 0.0, 1.0)
+                    );
+
+                    hitT = t;
+                }
+            }
+        }
+
+        let distanceFog = exp(-hitT * 0.003);
+        let fogColor = vec3f(0.32, 0.29, 0.16);
+
+        color = mix(
+            fogColor,
+            color,
+            distanceFog
+        );
+
+        let vignette = smoothstep(
+            1.5,
+            0.15,
+            length(uv)
+        );
+
+        color *= 0.78 + vignette * 0.22;
+
+        let fluorescentTint = 1.0
+            + 0.012 * sin(time * 2.0)
+            + 0.006 * sin(time * 5.3);
+
+        color *= fluorescentTint;
+
+        color = color / (
+            vec3f(1.0) + max(color, vec3f(0.0)) * 0.22
+        );
+
+        color = pow(
+            max(color, vec3f(0.0)),
+            vec3f(0.95)
+        );
+
+        return vec4f(color, 1.0);
+    }
+}
