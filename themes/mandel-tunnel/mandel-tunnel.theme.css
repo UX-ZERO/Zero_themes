@@ -1,0 +1,332 @@
+/**
+ * @name Mandel Tunnel
+ * @description Twisted mandelbox tunnel with kaleidoscopic geometry, glowing sweepers, sparkling particles, ambient occlusion and subsurface scattering.
+ * @author Toxin.Zero
+ * @tags fractal, abstract
+ * @version 1.0.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(7 12 18 / 28%);
+    --bg-secondary: rgb(7 12 18 / 20%);
+    --bg-primary: rgb(5 9 14 / 15%);
+
+    --bg-elevated: rgb(12 20 29 / 96%);
+    --modal-background: rgb(8 14 21 / 98%);
+
+    --accent-color: #ff8a3d;
+
+    --text-normal: #f2f7fc;
+    --text-muted: #a6bdd4;
+
+    --ui-border-color: rgb(255 138 61 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #0a111a;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(255 138 61 / 12%);
+    --background-modifier-active: rgb(255 138 61 / 19%);
+    --background-modifier-selected: rgb(255 138 61 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #a6bdd4;
+    --text-link: #ffa96b;
+
+    --channels-default: #a6bdd4;
+    --channel-icon: #839eb8;
+
+    --interactive-normal: #d0e0f0;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ffa96b;
+    --interactive-muted: #556b82;
+
+    --button-filled-brand-background: #c95a18;
+    --button-filled-brand-background-hover: #e86f25;
+    --button-filled-brand-background-active: #913d0b;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #c95a18;
+    --control-primary-background-hover: #e86f25;
+    --control-primary-background-active: #913d0b;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(9 15 23 / 90%);
+    --input-background: rgb(9 15 23 / 90%);
+
+    --scrollbar-thin-thumb: #b85114;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #b85114;
+    --scrollbar-auto-track: #060b12;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #c95a18;
+    --brand-experiment-600: #913d0b;
+}
+
+@shader background {
+    struct MapSample {
+        dist: f32,
+        matId: f32,
+        bp: vec3f,
+        glow1: f32,
+        glow2: f32,
+    };
+
+    struct TraceResult {
+        dist: f32,
+        matId: f32,
+        bp: vec3f,
+        glow1: f32,
+        glow2: f32,
+    };
+
+    fn modFloat(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn rot2(r: f32) -> mat2x2<f32> {
+        let c = cos(r);
+        let s = sin(r);
+        return mat2x2<f32>(
+            vec2f(c, -s),
+            vec2f(s, c)
+        );
+    }
+
+    fn bo(p: vec3f, r: vec3f) -> f32 {
+        let q = abs(p) - r;
+        return max(max(q.x, q.y), q.z);
+    }
+
+    fn fb(pIn: vec3f, m: f32, bb: f32) -> vec2f {
+        var p = pIn;
+        p.y += bb * 0.05;
+
+        var t = vec2f(bo(p, vec3f(5.0, 1.0, 3.0)), 3.0);
+        t.x = max(t.x, -(length(p) - 2.5));
+        t.x = max(abs(t.x) - 0.2, p.y - 0.4);
+
+        var h = vec2f(bo(p, vec3f(5.0, 1.0, 3.0)), 6.0);
+        h.x = max(h.x, -(length(p) - 2.5));
+        h.x = max(abs(h.x) - 0.1, p.y - 0.5);
+        if (h.x < t.x) {
+            t = h;
+        }
+
+        h = vec2f(bo(p + vec3f(0.0, 0.4, 0.0), vec3f(5.4, 0.4, 3.4)), m);
+        h.x = max(h.x, -(length(p) - 2.5));
+        if (h.x < t.x) {
+            t = h;
+        }
+
+        h = vec2f(length(p) - 2.0, m);
+        if (h.x < t.x) {
+            t = h;
+        }
+
+        t.x *= 0.7;
+        return t;
+    }
+
+    fn mp(pIn: vec3f, tt: f32) -> MapSample {
+        var outSample: MapSample;
+        var p = pIn;
+        let pp = p;
+        var bp = p;
+
+        let twist = rot2(sin(pp.x * 0.3 - tt * 0.5) * 0.4);
+        let bpYz = twist * bp.yz;
+        bp = vec3f(bp.x, bpYz.x, bpYz.y);
+        let pYzTwist = twist * p.yz;
+        p = vec3f(p.x, pYzTwist.x, pYzTwist.y);
+
+        let pYzFlip = rot2(1.57) * p.yz;
+        p = vec3f(p.x, pYzFlip.x, pYzFlip.y);
+
+        let b = sin(pp.x * 0.2 + tt);
+        let bb = cos(pp.x * 0.2 + tt);
+
+        p.x = modFloat(p.x - tt * 2.0, 10.0) - 5.0;
+
+        var np = vec4f(p * 0.4, 0.4);
+        for (var i: i32 = 0; i < 4; i++) {
+            var nxyz = abs(np.xyz) - vec3f(1.0, 1.2, 0.0);
+            nxyz = 2.0 * clamp(nxyz, vec3f(0.0), vec3f(2.0, 0.0, 4.3 + bb)) - nxyz;
+            let denom = clamp(dot(nxyz, nxyz), 0.1, 0.92);
+            np = vec4f(nxyz, np.w) * (1.3 / denom);
+        }
+
+        var t = fb(abs(np.xyz) - vec3f(2.0, 0.0, 0.0), 5.0, bb);
+        t.x /= max(np.w, 0.0001);
+        t.x = max(t.x, bo(p, vec3f(5.0, 5.0, 10.0)));
+
+        var np2 = np * 0.5;
+        let np2YzRot = rot2(0.785) * np2.yz;
+        np2 = vec4f(np2.x, np2YzRot.x + 2.5, np2YzRot.y + 2.5, np2.w);
+
+        var h = fb(abs(np2.xyz) - vec3f(0.0, 4.5, 0.0), 7.0, bb);
+        h.x = max(h.x, -bo(p, vec3f(20.0, 5.0, 5.0)));
+        h.x /= max(np2.w * 1.5, 0.0001);
+        if (h.x < t.x) {
+            t = h;
+        }
+
+        h = vec2f(bo(np2.xyz, vec3f(0.0, b * 20.0, 0.0)), 6.0);
+        h.x /= max(np2.w * 1.5, 0.0001);
+        let glow2 = 0.1 / max(0.1 * h.x * h.x * (1000.0 - b * 998.0), 0.0001);
+        if (h.x < t.x) {
+            t = h;
+        }
+
+        h = vec2f(0.6 * bp.y + sin(p.y * 5.0) * 0.03, 6.0);
+        if (h.x < t.x) {
+            t = h;
+        }
+
+        h = vec2f(length(cos(bp.xyz * 0.6 + vec3f(tt, tt, 0.0))) + 0.003, 6.0);
+        let glow1 = 0.1 / max(0.1 * h.x * h.x * 4000.0, 0.0001);
+        if (h.x < t.x) {
+            t = h;
+        }
+
+        outSample.dist = t.x;
+        outSample.matId = t.y;
+        outSample.bp = bp;
+        outSample.glow1 = glow1;
+        outSample.glow2 = glow2;
+        return outSample;
+    }
+
+    fn mpDist(p: vec3f, tt: f32) -> f32 {
+        return mp(p, tt).dist;
+    }
+
+    fn tr(ro: vec3f, rd: vec3f, tt: f32) -> TraceResult {
+        var res: TraceResult;
+        var t = vec2f(0.1, 0.0);
+        var g1: f32 = 0.0;
+        var g2: f32 = 0.0;
+        var lastBp = vec3f(0.0);
+        var stopped = false;
+
+        for (var i: i32 = 0; i < 128; i++) {
+            if (!stopped) {
+                let s = mp(ro + rd * t.x, tt);
+                g1 += s.glow1;
+                g2 += s.glow2;
+                lastBp = s.bp;
+                if (s.dist < 0.0001 || t.x > 40.0) {
+                    t.y = s.matId;
+                    stopped = true;
+                } else {
+                    t.x += s.dist;
+                    t.y = s.matId;
+                }
+            }
+        }
+
+        if (t.x > 40.0) {
+            t.y = 0.0;
+        }
+
+        res.dist = t.x;
+        res.matId = t.y;
+        res.bp = lastBp;
+        res.glow1 = g1;
+        res.glow2 = g2;
+        return res;
+    }
+
+    fn calcAO(po: vec3f, no: vec3f, d: f32, tt: f32) -> f32 {
+        return clamp(mpDist(po + no * d, tt) / max(d, 0.0001), 0.0, 1.0);
+    }
+
+    fn calcSSS(po: vec3f, ld: vec3f, d: f32, tt: f32) -> f32 {
+        return smoothstep(0.0, 1.0, mpDist(po + ld * d, tt) / max(d, 0.0001));
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let e = vec2f(0.000035, -0.000035);
+        let uv = (fragCoord.xy / res - vec2f(0.5)) / vec2f(res.y / res.x, 1.0);
+        let tt = modFloat(iTime, 62.8318);
+
+        let camToggle = ceil(sin(tt * 0.5));
+        let camScale = mix(vec3f(1.0), vec3f(-0.5, 1.0, -1.0), vec3f(camToggle));
+        let camOffset = vec3f(10.0, 2.8 + 0.75 * smoothstep(-1.5, 1.5, 1.5 * cos(tt + 0.2)), cos(tt * 0.3) * 3.1);
+        let ro = camScale * camOffset;
+
+        let cw = normalize(-ro);
+        let upRef = normalize(vec3f(0.0, 1.0, 0.0));
+        let cuCross = cross(cw, upRef);
+        let cuLen = length(cuCross);
+        let cu = select(cuCross / max(cuLen, 0.0001), vec3f(1.0, 0.0, 0.0), cuLen < 0.0001);
+        let cv = cross(cu, cw);
+
+        let camMat = mat3x3<f32>(cu, cv, cw);
+        let rd = camMat * normalize(vec3f(uv, 0.5));
+
+        let ld = normalize(vec3f(0.2, 0.4, -0.3));
+        let bgBase = vec3f(0.1, 0.2, 0.3) - vec3f(length(uv) * 0.1) - vec3f(rd.y * 0.2);
+        var co = bgBase;
+        let fo = bgBase;
+
+        let z = tr(ro, rd, tt);
+        let t = z.dist;
+        var bp = z.bp;
+
+        if (z.matId > 0.0) {
+            let po = ro + rd * t;
+            let nRaw = e.xyy * mpDist(po + e.xyy, tt) +
+                       e.yyx * mpDist(po + e.yyx, tt) +
+                       e.yxy * mpDist(po + e.yxy, tt) +
+                       e.xxx * mpDist(po + e.xxx, tt);
+            let nLen = length(nRaw);
+            let no = select(nRaw / max(nLen, 0.000001), vec3f(0.0, 1.0, 0.0), nLen < 0.000001);
+
+            let s0 = mp(po, tt);
+            bp = s0.bp;
+
+            var al = mix(vec3f(0.1, 0.2, 0.4), vec3f(0.1, 0.4, 0.7), vec3f(0.5 + 0.5 * sin(bp.y * 7.0)));
+            if (z.matId < 5.0) {
+                al = vec3f(0.0);
+            }
+            if (z.matId > 5.0) {
+                al = vec3f(1.0);
+            }
+            if (z.matId > 6.0) {
+                al = mix(vec3f(1.0, 0.5, 0.0), vec3f(0.9, 0.3, 0.1), vec3f(0.5 + 0.5 * sin(bp.y * 7.0)));
+            }
+
+            let dif = max(0.0, dot(no, ld));
+            let fr = pow(max(1.0 + dot(no, rd), 0.0), 4.0);
+            let sp = pow(max(dot(reflect(-ld, no), -rd), 0.0), 40.0);
+
+            let aoTerm = calcAO(po, no, 0.1, tt) * calcAO(po, no, 0.2, tt) + 0.2;
+            let sssTerm = calcSSS(po, ld, 2.0, tt);
+            let rayTint = mix(vec3f(0.8), vec3f(1.0), abs(rd)) * al;
+
+            let lit = vec3f(sp) + rayTint * vec3f(aoTerm) * vec3f(dif + sssTerm);
+            co = mix(lit, fo, vec3f(min(fr, 0.2)));
+            co = mix(fo, co, vec3f(exp(-0.0003 * t * t * t)));
+        }
+
+        let glow2Col = mix(vec3f(1.0, 0.5, 0.0), vec3f(0.9, 0.3, 0.1), vec3f(0.5 + 0.5 * sin(bp.y * 3.0)));
+        let finalColor = pow(max(co + vec3f(z.glow1 * 0.2) + glow2Col * vec3f(z.glow2), vec3f(0.0)), vec3f(0.65));
+
+        return vec4f(clamp(finalColor, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
