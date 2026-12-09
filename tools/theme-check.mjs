@@ -524,6 +524,10 @@ export const TAGS = {
   pastel: 'Pastel',
   'see-through': 'See-through',
   editor: 'Code editor',
+  fractal: 'Fractal',
+  psychedelic: 'Psychedelic',
+  horror: 'Horror',
+  liminal: 'Liminal',
 };
 export const AUTO_TAGS = {
   animated: 'Animated',

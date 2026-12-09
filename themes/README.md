@@ -178,6 +178,10 @@ Tags let people filter the catalog on the site. Give up to 4 in the header, sepa
 | `pastel` | soft, light colors |
 | `see-through` | your desktop shows behind Discord |
 | `editor` | palettes from code editors, like Dracula |
+| `fractal` | shapes that repeat inside themselves |
+| `psychedelic` | trippy, swirling colors |
+| `horror` | gore, flesh and things that stare back |
+| `liminal` | empty rooms, pools and corridors |
 
 The store adds three more itself, from the shader: `animated` for any shader, `interactive` when
 it reacts to Discord (messages, mentions, typing, calls) and `audio` when it moves with the sound,
