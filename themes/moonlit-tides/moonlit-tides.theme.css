@@ -1,0 +1,209 @@
+/**
+ * @name Moonlit Tides
+ * @description Serene and calm procedural theme.
+ * @author Toxin.Zero
+ * @tags nature, minimal
+ * @version 1.1.7
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(6 12 20 / 28%);
+    --bg-secondary: rgb(6 12 20 / 20%);
+    --bg-primary: rgb(4 8 14 / 15%);
+
+    --bg-elevated: rgb(10 18 30 / 96%);
+    --modal-background: rgb(7 13 22 / 98%);
+
+    --accent-color: #4ea8de;
+
+    --text-normal: #eef6fc;
+    --text-muted: #9eb6c9;
+
+    --ui-border-color: rgb(78 168 222 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #08101a;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(78 168 222 / 12%);
+    --background-modifier-active: rgb(78 168 222 / 19%);
+    --background-modifier-selected: rgb(78 168 222 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #9eb6c9;
+    --text-link: #7dd3fc;
+
+    --channels-default: #9eb6c9;
+    --channel-icon: #7a98b0;
+
+    --interactive-normal: #cde1f0;
+    --interactive-hover: #ffffff;
+    --interactive-active: #7dd3fc;
+    --interactive-muted: #546c80;
+
+    --button-filled-brand-background: #2b7bb0;
+    --button-filled-brand-background-hover: #3f98d4;
+    --button-filled-brand-background-active: #1d5880;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #2b7bb0;
+    --control-primary-background-hover: #3f98d4;
+    --control-primary-background-active: #1d5880;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(8 15 25 / 90%);
+    --input-background: rgb(8 15 25 / 90%);
+
+    --scrollbar-thin-thumb: #286e9e;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #286e9e;
+    --scrollbar-auto-track: #050a12;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #2b7bb0;
+    --brand-experiment-600: #1d5880;
+}
+
+@shader background {
+    fn modFloat(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn rot2D(p: vec2f, co: f32, si: f32) -> vec2f {
+        return vec2f(co * p.x - si * p.y, si * p.x + co * p.y);
+    }
+
+    fn hash21(p: vec2f) -> f32 {
+        return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453123);
+    }
+
+    fn hash22(p: vec2f) -> vec2f {
+        let h = vec2f(
+            dot(p, vec2f(127.1, 311.7)),
+            dot(p, vec2f(269.5, 183.3))
+        );
+        return fract(sin(h) * 43758.5453123);
+    }
+
+    fn valueNoise2(p: vec2f) -> f32 {
+        let i = floor(p);
+        var f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+
+        let a = hash21(i + vec2f(0.0, 0.0));
+        let b = hash21(i + vec2f(1.0, 0.0));
+        let c = hash21(i + vec2f(0.0, 1.0));
+        let d = hash21(i + vec2f(1.0, 1.0));
+
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    fn valueNoise22(p: vec2f) -> vec2f {
+        let i = floor(p);
+        var f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+
+        let a = hash22(i + vec2f(0.0, 0.0));
+        let b = hash22(i + vec2f(1.0, 0.0));
+        let c = hash22(i + vec2f(0.0, 1.0));
+        let d = hash22(i + vec2f(1.0, 1.0));
+
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    fn texChannel1(uv: vec2f) -> f32 {
+        let n1 = valueNoise2(uv * 256.0);
+        let n2 = valueNoise2(uv * 512.0 + vec2f(13.7, 29.3));
+        return 0.65 * n1 + 0.35 * n2;
+    }
+
+    fn texChannel0Vec2(uv: vec2f) -> vec2f {
+        let v1 = valueNoise22(uv * 256.0);
+        let v2 = valueNoise22(uv * 512.0 + vec2f(7.1, 19.4));
+        return 0.65 * v1 + 0.35 * v2;
+    }
+
+    fn texChannel0Zyx(uv: vec2f) -> vec3f {
+        let rg = texChannel0Vec2(uv);
+        let b = valueNoise2(uv * 256.0 + vec2f(41.2, 11.8));
+        return vec3f(b, rg.y, rg.x);
+    }
+
+    fn fbm(p: vec2f) -> f32 {
+        return 0.5000 * texChannel1(p * 1.00) +
+               0.2500 * texChannel1(p * 2.02) +
+               0.1250 * texChannel1(p * 4.03) +
+               0.0625 * texChannel1(p * 8.04);
+    }
+
+    @fragment
+    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let time = modFloat(iTime, 60.0);
+
+        let uv = vec2f(pos.x, res.y - pos.y);
+        var p = (2.0 * uv - res) / res.y;
+        let i = p;
+
+        p += vec2f(1.0, 3.0) * 0.001 * 2.0 * cos(iTime * 5.0 + vec2f(0.0, 1.5));
+        p += vec2f(1.0, 3.0) * 0.001 * 1.0 * cos(iTime * 9.0 + vec2f(1.0, 4.5));
+
+        let an = 0.3 * sin(0.1 * time);
+        let co = cos(an);
+        let si = sin(an);
+        p = rot2D(p, co, si) * 0.85;
+
+        let pySafe = select(p.y, 0.0001 * select(-1.0, 1.0, p.y >= 0.0), abs(p.y) < 0.0001);
+        var q = vec2f(p.x, 1.0) / pySafe;
+        q.y -= 0.9 * time;
+
+        let off = texChannel0Vec2(0.1 * q * vec2f(1.0, 2.0) - vec2f(0.0, 0.007 * iTime));
+        q += 0.4 * (-1.0 + 2.0 * off);
+
+        var col = 0.2 * sqrt(max(texChannel0Zyx(0.05 * q * vec2f(1.0, 4.0) + vec2f(0.0, 0.01 * iTime)), vec3f(0.0)));
+
+        let re = 1.0 - smoothstep(0.0, 0.7, abs(p.x - 0.6) - abs(p.y) * 0.5 + 0.2);
+        col += 1.0 * vec3f(1.0, 0.9, 0.73) * re * 0.2 * (0.1 + 0.9 * off.y) * 5.0 * (1.0 - col.x);
+
+        let re2 = 1.0 - smoothstep(0.0, 2.0, abs(p.x - 0.6) - abs(p.y) * 0.85);
+        col += 0.7 * re2 * smoothstep(0.35, 1.0, texChannel1(0.075 * q * vec2f(1.0, 4.0)));
+
+        var sky = vec3f(0.0, 0.05, 0.1) * 1.4;
+        sky += 0.5 * smoothstep(0.95, 1.00, texChannel1(0.25 * p));
+        sky += 0.5 * smoothstep(0.85, 1.0, texChannel1(0.25 * p));
+        sky += 0.2 * pow(max(0.0, 1.0 - max(0.0, p.y)), 2.0);
+
+        let f = fbm(0.002 * vec2f(p.x, 1.0) / pySafe);
+        let cloud = vec3f(0.3, 0.4, 0.5) * 0.7 * (1.0 - 0.85 * smoothstep(0.4, 1.0, f));
+        sky = mix(sky, cloud, 0.95 * smoothstep(0.4, 0.6, f));
+        sky = mix(sky, vec3f(0.33, 0.34, 0.35), pow(max(0.0, 1.0 - max(0.0, p.y)), 2.0));
+
+        col = mix(col, sky, smoothstep(0.0, 0.1, p.y));
+
+        col += 0.1 * pow(clamp(1.0 - abs(p.y), 0.0, 1.0), 9.0);
+
+        let d = length(p - vec2f(0.6, 0.5));
+        var moon = vec3f(0.98, 0.97, 0.95) * (1.0 - 0.1 * smoothstep(0.2, 0.5, f));
+        col += 0.8 * moon * exp(-4.0 * d) * vec3f(1.1, 1.0, 0.8);
+        col += 0.2 * moon * exp(-2.0 * d);
+        moon *= 0.85 + 0.15 * smoothstep(0.25, 0.7, fbm(0.05 * p + 0.3));
+        col = mix(col, moon, 1.0 - smoothstep(0.2, 0.22, d));
+
+        col = pow(max(1.4 * col, vec3f(0.0)), vec3f(1.5, 1.2, 1.0));
+        col *= clamp(1.0 - 0.3 * length(i), 0.0, 1.0);
+
+        col *= smoothstep(3.0, 6.0, time);
+        col *= 1.0 - smoothstep(44.0, 50.0, time);
+
+        return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
