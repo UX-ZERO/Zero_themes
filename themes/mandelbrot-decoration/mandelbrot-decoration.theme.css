@@ -1,0 +1,205 @@
+/**
+ * @name Mandelbrot Decoration
+ * @description Animated Mandelbrot zoom with rotational parallax, ornamental geometric patterns and layered depth shading.
+ * @author Toxin.Zero
+ * @tags fractal, abstract
+ * @version 3.0.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(16 10 8 / 28%);
+    --bg-secondary: rgb(16 10 8 / 20%);
+    --bg-primary: rgb(12 7 6 / 15%);
+
+    --bg-elevated: rgb(24 15 12 / 96%);
+    --modal-background: rgb(17 11 9 / 98%);
+
+    --accent-color: #e87a48;
+
+    --text-normal: #fbf2ed;
+    --text-muted: #cbb4a8;
+
+    --ui-border-color: rgb(232 122 72 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #140c0a;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(232 122 72 / 12%);
+    --background-modifier-active: rgb(232 122 72 / 19%);
+    --background-modifier-selected: rgb(232 122 72 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #cbb4a8;
+    --text-link: #ffa578;
+
+    --channels-default: #cbb4a8;
+    --channel-icon: #ad9182;
+
+    --interactive-normal: #ebd4c8;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ffa578;
+    --interactive-muted: #7d675c;
+
+    --button-filled-brand-background: #bd582b;
+    --button-filled-brand-background-hover: #db6e3d;
+    --button-filled-brand-background-active: #873b19;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #bd582b;
+    --control-primary-background-hover: #db6e3d;
+    --control-primary-background-active: #873b19;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(18 11 9 / 90%);
+    --input-background: rgb(18 11 9 / 90%);
+
+    --scrollbar-thin-thumb: #ad5026;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #ad5026;
+    --scrollbar-auto-track: #0d0706;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #bd582b;
+    --brand-experiment-600: #873b19;
+}
+
+@shader background {
+    fn modFloat(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn rot2(a: f32) -> mat2x2<f32> {
+        let c = cos(a);
+        let s = sin(a);
+        return mat2x2<f32>(
+            vec2f(c, -s),
+            vec2f(s, c)
+        );
+    }
+
+    fn cmul(a: vec2f, b: vec2f) -> vec2f {
+        return vec2f(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+    }
+
+    fn patternVal(tuvIn: vec2f, dzLen: f32) -> f32 {
+        var tuv = abs(modFloatVec2(tuvIn, 1.0 / 8.0) - vec2f(1.0 / 16.0));
+        let aaScale = 1.0 / max(dzLen, 0.0001);
+        var pat = smoothstep(0.0, aaScale, length(tuv) - 1.0 / 32.0);
+        let boxEdge = abs(max(tuv.x, tuv.y) - 1.0 / 16.0) - 0.04 / 16.0;
+        pat = min(pat, smoothstep(0.0, aaScale, boxEdge));
+        return pat;
+    }
+
+    fn modFloatVec2(v: vec2f, m: f32) -> vec2f {
+        return vec2f(modFloat(v.x, m), modFloat(v.y, m));
+    }
+
+    fn sampleMandelbrot(fragCoord: vec2f, res: vec2f, iTime: f32) -> vec3f {
+        var p = (fragCoord - res * 0.5) / res.y;
+
+        let ttm = cos(sin(iTime / 8.0)) * 6.2831;
+        p = rot2(ttm) * p;
+        p -= vec2f(cos(iTime / 2.0) / 2.0, sin(iTime / 3.0) / 5.0);
+
+        let zm = 200.0 + sin(iTime / 7.0) * 50.0;
+        let cc = vec2f(-0.57735 + 0.004, 0.57735) + p / zm;
+
+        var z = vec2f(0.0);
+        var dz = vec2f(0.0);
+
+        const iter: i32 = 128;
+        var ik: i32 = 128;
+        let fog = vec3f(0.0);
+        var escaped = false;
+
+        for (var k: i32 = 0; k < iter; k++) {
+            if (!escaped) {
+                dz = cmul(z, dz) * 2.0 + vec2f(1.0, 0.0);
+                z = cmul(z, z) + cc;
+
+                if (dot(z, z) > 1.0 / 0.005) {
+                    ik = k;
+                    escaped = true;
+                }
+            }
+        }
+
+        let zLen = length(z);
+        let dzLen = max(length(dz), 0.0001);
+        let ln = step(0.0, zLen / 15.5 - 1.0);
+
+        var d = sqrt(1.0 / dzLen) * log(max(dot(z, z), 0.0001));
+        d = clamp(d * 50.0, 0.0, 1.0);
+
+        let dir = select(1.0, -1.0, modFloat(f32(ik), 2.0) < 0.5);
+        let sh = f32(iter - ik) / f32(iter);
+
+        var tuv = z / 320.0;
+        var tm = -ttm * sh * sh * 16.0;
+        tuv = rot2(tm) * tuv;
+        var pat = patternVal(tuv, dzLen);
+
+        var lCol = pow(min(vec3f(1.5, 1.0, 1.0) * min(d * 0.85, 0.96), vec3f(1.0)), vec3f(1.0, 3.0, 16.0)) * 1.15;
+        if (dir < 0.0) {
+            lCol = lCol * min(pat, ln);
+        } else {
+            lCol = (sqrt(max(lCol, vec3f(0.0))) * 0.5 + vec3f(0.7)) * max(1.0 - pat, 1.0 - ln);
+        }
+
+        var rd = normalize(vec3f(p, 1.0));
+        rd = reflect(rd, vec3f(0.0, 0.0, -1.0));
+        let diff = clamp(dot(z * 0.5 + vec2f(0.5), rd.xy), 0.0, 1.0) * d;
+
+        tuv = z / 200.0;
+        tm = -tm / 1.5 + 0.5;
+        tuv = rot2(tm) * tuv;
+        pat = patternVal(tuv, dzLen);
+
+        lCol += mix(lCol, vec3f(1.0) * ln, vec3f(0.5)) * diff * diff * 0.5 * (pat * 0.6 + 0.6);
+
+        if (modFloat(f32(ik), 6.0) < 0.5) {
+            lCol = lCol.yxz;
+        }
+        lCol = mix(lCol.xzy, lCol, vec3f(d / 1.2));
+
+        let fringeMask = 1.0 - step(0.0, -(zLen * 0.05 * f32(ik) / f32(iter) - 1.0));
+        lCol = mix(lCol, vec3f(0.0), vec3f(fringeMask * 0.95));
+
+        lCol = mix(fog, lCol, vec3f(sh * d));
+        return min(lCol, vec3f(1.0));
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        const aa: i32 = 2;
+        var col = vec3f(0.0);
+
+        for (var j: i32 = 0; j < aa; j++) {
+            for (var i: i32 = 0; i < aa; i++) {
+                let offset = vec2f(f32(i), f32(j)) / f32(aa);
+                col += sampleMandelbrot(fragCoord + offset, res, iTime);
+            }
+        }
+
+        col /= f32(aa * aa);
+
+        let uv = fragCoord / res;
+        let vig = pow(max(0.0, 16.0 * (1.0 - uv.x) * (1.0 - uv.y) * uv.x * uv.y), 1.0 / 8.0) * 1.15;
+        col *= vig;
+
+        return vec4f(sqrt(max(col, vec3f(0.0))), 1.0);
+    }
+}
