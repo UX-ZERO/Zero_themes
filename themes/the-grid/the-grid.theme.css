@@ -1,0 +1,449 @@
+/**
+ * @name The Grid
+ * @description Skewed dual-extruded pylon grid with stabilized tunnel motion, blinking block lights, soft shadows, ambient occlusion and atmospheric fog.
+ * @author Toxin.Zero
+ * @tags abstract
+ * @version 1.0.2
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(14 7 18 / 28%);
+    --bg-secondary: rgb(14 7 18 / 20%);
+    --bg-primary: rgb(10 5 14 / 15%);
+
+    --bg-elevated: rgb(22 11 28 / 96%);
+    --modal-background: rgb(16 8 20 / 98%);
+
+    --accent-color: #e8589c;
+
+    --text-normal: #fcf2f7;
+    --text-muted: #d4b0c2;
+
+    --ui-border-color: rgb(232 88 156 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #130918;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(232 88 156 / 12%);
+    --background-modifier-active: rgb(232 88 156 / 19%);
+    --background-modifier-selected: rgb(232 88 156 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #d4b0c2;
+    --text-link: #ff85bf;
+
+    --channels-default: #d4b0c2;
+    --channel-icon: #b5889e;
+
+    --interactive-normal: #f2d0e1;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff85bf;
+    --interactive-muted: #825e70;
+
+    --button-filled-brand-background: #b82c6e;
+    --button-filled-brand-background-hover: #d93d87;
+    --button-filled-brand-background-active: #821a4b;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #b82c6e;
+    --control-primary-background-hover: #d93d87;
+    --control-primary-background-active: #821a4b;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(17 8 22 / 90%);
+    --input-background: rgb(17 8 22 / 90%);
+
+    --scrollbar-thin-thumb: #a62462;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #a62462;
+    --scrollbar-auto-track: #0c060f;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #b82c6e;
+    --brand-experiment-600: #821a4b;
+}
+
+@shader background {
+    struct BlockHit {
+        dist: f32,
+        id: vec2f,
+        height: f32,
+        gP: vec2f,
+    };
+
+    struct MapSample {
+        dist: f32,
+        objId: f32,
+        gID: vec3f,
+        gP: vec2f,
+        glowW: f32,
+    };
+
+    struct TraceResult {
+        dist: f32,
+        objId: f32,
+        gID: vec3f,
+        gP: vec2f,
+        glowRgb: vec3f,
+    };
+
+    const FAR_DIST: f32 = 20.0;
+
+    fn modFloat(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn rot2(a: f32) -> mat2x2<f32> {
+        let c = cos(a);
+        let s = sin(a);
+        return mat2x2<f32>(
+            vec2f(c, -s),
+            vec2f(s, c)
+        );
+    }
+
+    fn hash21(p: vec2f) -> f32 {
+        return fract(sin(dot(p, vec2f(27.609, 57.583))) * 43758.5453);
+    }
+
+    fn hash31(p: vec3f) -> f32 {
+        return fract(sin(dot(p, vec3f(12.989, 78.233, 57.263))) * 43758.5453);
+    }
+
+    fn gridPath(z: f32) -> vec2f {
+        return vec2f(1.2 * sin(z * 0.06) + 0.2 * cos(z * 0.24), 0.0);
+    }
+
+    fn getTex(p: vec2f) -> vec3f {
+        let q = p / 8.0;
+        let n1 = fract(sin(dot(floor(q * 16.0), vec2f(127.1, 311.7))) * 43758.5453);
+        let n2 = fract(sin(dot(floor(q * 64.0), vec2f(269.5, 183.3))) * 43758.5453);
+        let wave = 0.5 + 0.5 * sin(q.x * 19.0 + q.y * 13.0 + n1 * 6.2831);
+        let tx = mix(vec3f(0.25, 0.22, 0.35), vec3f(0.92, 0.78, 0.98), clamp(n1 * 0.55 + n2 * 0.25 + wave * 0.2, 0.0, 1.0));
+        return tx * tx;
+    }
+
+    fn hm(p: vec2f) -> f32 {
+        return dot(getTex(p), vec3f(0.299, 0.587, 0.114));
+    }
+
+    fn opExtrusion(sdf: f32, pz: f32, h: f32, sf: f32) -> f32 {
+        let w = vec2f(sdf, abs(pz) - h) + vec2f(sf);
+        return min(max(w.x, w.y), 0.0) + length(max(w, vec2f(0.0))) - sf;
+    }
+
+    fn sBoxS(pIn: vec2f, b: vec2f, sf: f32) -> f32 {
+        let p = abs(pIn) - b + vec2f(sf);
+        return length(max(p, vec2f(0.0))) + min(max(p.x, p.y), 0.0) - sf;
+    }
+
+    fn skewXY(p: vec2f, s: vec2f) -> vec2f {
+        return mat2x2<f32>(vec2f(1.0, -s.x), vec2f(-s.y, 1.0)) * p;
+    }
+
+    fn invMat2(m: mat2x2<f32>) -> mat2x2<f32> {
+        let a = m[0][0];
+        let b = m[1][0];
+        let c = m[0][1];
+        let d = m[1][1];
+        let det = a * d - b * c;
+        let invDet = select(1.0 / det, 1.0, abs(det) < 0.00001);
+        return mat2x2<f32>(vec2f(d, -c), vec2f(-b, a)) * invDet;
+    }
+
+    fn unskewXY(p: vec2f, s: vec2f) -> vec2f {
+        let m = mat2x2<f32>(vec2f(1.0, -s.x), vec2f(-s.y, 1.0));
+        return invMat2(m) * p;
+    }
+
+    fn blocks(q: vec3f) -> BlockHit {
+        var res: BlockHit;
+        const scale = vec2f(1.0 / 5.0);
+        const dim = scale;
+        let s = dim * 2.0;
+        const sk = vec2f(-0.5, 0.5);
+
+        var d: f32 = 1e5;
+        var id = vec2f(0.0);
+        var height: f32 = 0.0;
+        var gP = vec2f(0.0);
+
+        const hs: f32 = 0.4;
+
+        let ps0 = vec2f(-0.5, 0.5);
+        let ps1 = vec2f(0.5, 0.5);
+        let ps2 = vec2f(0.5, -0.5);
+        let ps3 = vec2f(-0.5, -0.5);
+
+        for (var i: i32 = 0; i < 4; i++) {
+            var psCur = ps0;
+            if (i == 1) {
+                psCur = ps1;
+            } else if (i == 2) {
+                psCur = ps2;
+            } else if (i == 3) {
+                psCur = ps3;
+            }
+
+            let cntr = psCur * 0.5 - ps0 * 0.5;
+            var p = skewXY(q.xz, sk);
+            let ip = floor(p / s - cntr) + vec2f(0.5);
+            p -= (ip + cntr) * s;
+            p = unskewXY(p, sk);
+
+            var idi = ip + cntr;
+            idi = unskewXY(idi * s, sk);
+
+            let idi1 = idi;
+            let h1 = hm(idi1) * hs;
+            let face1 = sBoxS(p, (2.0 / 5.0) * dim - vec2f(0.02 * scale.x), 0.015);
+            let face1Ext = opExtrusion(face1, q.y + h1, h1, 0.006);
+
+            let offs = unskewXY(dim * 0.5, sk);
+            let idi2 = idi + offs;
+            let h2 = hm(idi2) * hs;
+            let face2 = sBoxS(p - offs, (1.0 / 5.0) * dim - vec2f(0.02 * scale.x), 0.015);
+            let face2Ext = opExtrusion(face2, q.y + h2, h2, 0.006);
+
+            var di = vec4f(face1Ext, idi1.x, idi1.y, h1);
+            if (face2Ext < face1Ext) {
+                di = vec4f(face2Ext, idi2.x, idi2.y, h2);
+            }
+
+            if (di.x < d) {
+                d = di.x;
+                id = di.yz;
+                height = di.w;
+                gP = p;
+            }
+        }
+
+        res.dist = d;
+        res.id = id;
+        res.height = height;
+        res.gP = gP;
+        return res;
+    }
+
+    fn getTwist(z: f32) -> f32 {
+        return 0.0;
+    }
+
+    fn mapScene(pIn: vec3f, iTime: f32) -> MapSample {
+        var outSample: MapSample;
+        var p = pIn;
+        p = vec3f(p.xy - gridPath(p.z), p.z);
+        p = vec3f(p.x, abs(p.y) - 1.25, p.z);
+
+        let fl = -p.y + 0.01;
+        let bHit = blocks(p);
+        let gID = vec3f(bHit.id.x, bHit.id.y, bHit.height);
+
+        let rnd = hash21(gID.xy);
+        let glowW = smoothstep(0.992, 0.997, sin(rnd * 6.2831 + iTime * 0.25) * 0.5 + 0.5);
+
+        let objId = select(0.0, 1.0, fl < bHit.dist);
+        outSample.dist = min(fl, bHit.dist);
+        outSample.objId = objId;
+        outSample.gID = gID;
+        outSample.gP = bHit.gP;
+        outSample.glowW = glowW;
+        return outSample;
+    }
+
+    fn mapDist(p: vec3f, iTime: f32) -> f32 {
+        return mapScene(p, iTime).dist;
+    }
+
+    fn traceScene(ro: vec3f, rd: vec3f, iTime: f32) -> TraceResult {
+        var res: TraceResult;
+        var t: f32 = hash31(ro.zxy + rd.yzx) * 0.25;
+        var glowAcc = vec3f(0.0);
+        var lastObj: f32 = 0.0;
+        var lastGid = vec3f(0.0);
+        var lastGp = vec2f(0.0);
+        var stopped = false;
+
+        for (var i: i32 = 0; i < 128; i++) {
+            if (!stopped) {
+                let s = mapScene(ro + rd * t, iTime);
+                lastObj = s.objId;
+                lastGid = s.gID;
+                lastGp = s.gP;
+
+                let ad = abs(s.dist + (hash31(ro + rd) - 0.5) * 0.05);
+                const dst: f32 = 0.25;
+                if (ad < dst) {
+                    let gTerm = s.glowW * (dst - ad) * (dst - ad) / (1.0 + t);
+                    glowAcc += vec3f(gTerm);
+                }
+
+                if (abs(s.dist) < 0.001 * (1.0 + t * 0.05) || t > FAR_DIST) {
+                    stopped = true;
+                } else {
+                    let stepScale = select(0.7, 0.4, i < 32);
+                    t += s.dist * stepScale;
+                }
+            }
+        }
+
+        res.dist = min(t, FAR_DIST);
+        res.objId = lastObj;
+        res.gID = lastGid;
+        res.gP = lastGp;
+        res.glowRgb = glowAcc;
+        return res;
+    }
+
+    fn getNormal(p: vec3f, iTime: f32) -> vec3f {
+        const e: f32 = 0.001;
+        let n = vec3f(
+            mapDist(p + vec3f(e, 0.0, 0.0), iTime) - mapDist(p - vec3f(e, 0.0, 0.0), iTime),
+            mapDist(p + vec3f(0.0, e, 0.0), iTime) - mapDist(p - vec3f(0.0, e, 0.0), iTime),
+            mapDist(p + vec3f(0.0, 0.0, e), iTime) - mapDist(p - vec3f(0.0, 0.0, e), iTime)
+        );
+        let len = length(n);
+        if (len < 0.00001) {
+            return vec3f(0.0, 1.0, 0.0);
+        }
+        return n / len;
+    }
+
+    fn softShadow(roIn: vec3f, lp: vec3f, n: vec3f, k: f32, iTime: f32) -> f32 {
+        const iter: i32 = 24;
+        let ro = roIn + n * 0.0015;
+        let rdVec = lp - ro;
+        var shade: f32 = 1.0;
+        var t: f32 = 0.0;
+        let endDist = max(length(rdVec), 0.0001);
+        let rd = rdVec / endDist;
+        var stopped = false;
+
+        for (var i: i32 = 0; i < iter; i++) {
+            if (!stopped) {
+                let d = mapDist(ro + rd * t, iTime);
+                if (t > 0.0001) {
+                    shade = min(shade, k * d / t);
+                }
+                t += clamp(d, 0.01, 0.25);
+                if (d < 0.0 || t > endDist) {
+                    stopped = true;
+                }
+            }
+        }
+        return max(shade, 0.0);
+    }
+
+    fn calcAO(p: vec3f, n: vec3f, iTime: f32) -> f32 {
+        var sca: f32 = 3.0;
+        var occ: f32 = 0.0;
+        for (var i: i32 = 0; i < 5; i++) {
+            let hr = f32(i + 1) * 0.15 / 5.0;
+            let d = mapDist(p + n * hr, iTime);
+            occ += (hr - d) * sca;
+            sca *= 0.7;
+        }
+        return clamp(1.0 - occ, 0.0, 1.0);
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let uv = (fragCoord - res * 0.5) / res.y;
+
+        var ro = vec3f(0.0, 0.0, iTime * 1.5);
+        ro = vec3f(ro.xy + gridPath(ro.z), ro.z);
+
+        var lk = vec3f(0.0, 0.0, ro.z + 0.25);
+        lk = vec3f(lk.xy + gridPath(lk.z), lk.z);
+        lk = vec3f(lk.x, lk.y - 0.1, lk.z);
+
+        var lp = vec3f(0.0, 0.0, ro.z + 3.0);
+        lp = vec3f(lp.xy + gridPath(lp.z), lp.z);
+        lp = vec3f(lp.x, lp.y - 0.3, lp.z);
+
+        const fov: f32 = 1.0;
+        let fw = normalize(lk - ro);
+        let up = vec3f(0.0, 1.0, 0.0);
+        let cuCross = cross(up, fw);
+        let cuLen = length(cuCross);
+        let cu = select(cuCross / max(cuLen, 0.0001), vec3f(1.0, 0.0, 0.0), cuLen < 0.0001);
+        let cv = cross(fw, cu);
+
+        let rd = normalize(uv.x * cu + uv.y * cv + fw / fov);
+        let trHit = traceScene(ro, rd, iTime);
+        let t = trHit.dist;
+
+        var col = vec3f(0.0);
+
+        if (t < FAR_DIST) {
+            let sp = ro + rd * t;
+            let sn = getNormal(sp, iTime);
+
+            var txP = sp;
+            txP = vec3f(txP.xy - gridPath(txP.z), txP.z);
+
+            var texCol = vec3f(0.0);
+            if (trHit.objId < 0.5) {
+                let tx = getTex(trHit.gID.xy);
+                texCol = smoothstep(vec3f(-0.5), vec3f(1.0), tx) * vec3f(1.0, 0.8, 1.8);
+
+                const lvls: f32 = 8.0;
+                let yDist = 1.25 + abs(txP.y) + trHit.gID.z * 2.0;
+                var hLn = abs(modFloat(yDist + 0.5 / lvls, 1.0 / lvls) - 0.5 / lvls);
+                var hLn2 = abs(modFloat(yDist + 0.5 / lvls - 0.008, 1.0 / lvls) - 0.5 / lvls);
+
+                if (yDist - 2.5 < 0.25 / lvls) {
+                    hLn = 1e5;
+                    hLn2 = 1e5;
+                }
+
+                texCol = mix(texCol, texCol * 2.0, vec3f(1.0 - smoothstep(0.0, 0.003, hLn2 - 0.0035)));
+                texCol = mix(texCol, texCol / 2.5, vec3f(1.0 - smoothstep(0.0, 0.003, hLn - 0.0035)));
+
+                let fDot = length(txP.xz - trHit.gID.xy) - 0.0086;
+                texCol = mix(texCol, texCol * 2.0, vec3f(1.0 - smoothstep(0.0, 0.005, fDot - 0.0035)));
+                texCol = mix(texCol, vec3f(0.0), vec3f(1.0 - smoothstep(0.0, 0.005, fDot)));
+            }
+
+            let ldVec = lp - sp;
+            let lDist = max(length(ldVec), 0.001);
+            let ld = ldVec / lDist;
+
+            let ao = calcAO(sp, sn, iTime);
+            let sh = min(softShadow(sp, lp, sn, 16.0, iTime) + ao * 0.25, 1.0);
+            let atten = 3.0 / (1.0 + lDist * lDist * 0.5);
+
+            var diff = max(dot(sn, ld), 0.0);
+            diff = diff * diff * 1.35;
+            let spec = pow(max(dot(reflect(ld, sn), rd), 0.0), 32.0);
+            let fre = pow(clamp(1.0 - abs(dot(sn, rd)) * 0.5, 0.0, 1.0), 4.0);
+
+            col = texCol * (vec3f(diff + ao * 0.25) + vec3f(1.0, 0.4, 0.2) * vec3f(fre * 0.25 + spec * 4.0));
+            col *= ao * sh * atten;
+        }
+
+        let glowTint = mix(vec3f(4.0, 1.0, 2.0), vec3f(4.0, 2.0, 1.0), clamp(trHit.glowRgb * 3.5, vec3f(0.0), vec3f(1.25)));
+        let svGlow = trHit.glowRgb * glowTint;
+        col *= vec3f(0.25) + svGlow * vec3f(8.0);
+
+        var fog = mix(vec3f(4.0, 1.0, 2.0), vec3f(4.0, 2.0, 1.0), vec3f(rd.y * 0.5 + 0.5));
+        fog = mix(fog, fog.zyx, vec3f(smoothstep(0.0, 0.35, uv.y - 0.35)));
+        let fogMix = smoothstep(0.0, 0.99, (t * t) / (FAR_DIST * FAR_DIST));
+        col = mix(col, fog / 1.5, vec3f(fogMix));
+
+        return vec4f(sqrt(max(col, vec3f(0.0))), 1.0);
+    }
+}
