@@ -1,0 +1,565 @@
+/**
+ * @name Wolfenstein 3D
+ * @description Procedural retro raycaster with sliding doors, brick and wood walls, prison doors, flags, ceiling lamps and dithered 8-bit shading.
+ * @author Toxin.Zero
+ * @tags games, retro
+ * @version 1.6.7
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(14 10 8 / 28%);
+    --bg-secondary: rgb(14 10 8 / 20%);
+    --bg-primary: rgb(10 8 6 / 15%);
+
+    --bg-elevated: rgb(22 16 12 / 96%);
+    --modal-background: rgb(15 11 8 / 98%);
+
+    --accent-color: #d9261c;
+
+    --text-normal: #f7efe8;
+    --text-muted: #c2b09e;
+
+    --ui-border-color: rgb(217 38 28 / 26%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #120d0a;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(217 38 28 / 12%);
+    --background-modifier-active: rgb(217 38 28 / 19%);
+    --background-modifier-selected: rgb(217 38 28 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #c2b09e;
+    --text-link: #56f05c;
+
+    --channels-default: #c2b09e;
+    --channel-icon: #a8927c;
+
+    --interactive-normal: #e6d6c5;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff5247;
+    --interactive-muted: #756454;
+
+    --button-filled-brand-background: #b51d14;
+    --button-filled-brand-background-hover: #e02b20;
+    --button-filled-brand-background-active: #7d120c;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #b51d14;
+    --control-primary-background-hover: #e02b20;
+    --control-primary-background-active: #7d120c;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(16 12 9 / 90%);
+    --input-background: rgb(16 12 9 / 90%);
+
+    --scrollbar-thin-thumb: #961810;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #961810;
+    --scrollbar-auto-track: #0b0806;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #b51d14;
+    --brand-experiment-600: #7d120c;
+}
+
+@shader background {
+    const NUM_MATERIALS: i32 = 3;
+    const SECONDS_IN_ROOM: f32 = 3.0;
+    const ROOM_SIZE: f32 = 10.0;
+    const MAXSTEPS: i32 = 17;
+    const MATERIAL_DOOR: i32 = 200;
+    const MATERIAL_DOORWAY: i32 = 201;
+
+    fn colRGB(r: f32, g: f32, b: f32) -> vec3f {
+        return vec3f(r / 255.0, g / 255.0, b / 255.0);
+    }
+
+    fn modFloat(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn modVec2(x: vec2f, y: vec2f) -> vec2f {
+        return x - y * floor(x / y);
+    }
+
+    fn hash1(n: f32) -> f32 {
+        return fract(sin(n * 14.1234512) * 51231.545341231);
+    }
+
+    fn hash2(x: vec2f) -> f32 {
+        let n = dot(x, vec2f(14.1432, 1131.15532));
+        return fract(sin(n) * 51231.545341231);
+    }
+
+    fn crossp(a: vec2f, b: vec2f) -> f32 {
+        return a.x * b.y - a.y * b.x;
+    }
+
+    fn rotateY(r: vec3f, v: f32) -> vec3f {
+        let c = cos(v);
+        let s = sin(v);
+        return vec3f(r.x * c + r.z * s, r.y, r.z * c - r.x * s);
+    }
+
+    fn intersectSegment(
+        ro: vec3f,
+        rd: vec3f,
+        a: vec2f,
+        b: vec2f,
+        distOut: ptr<function, f32>,
+        uOut: ptr<function, f32>
+    ) -> bool {
+        let p = ro.xz;
+        let r = rd.xz;
+        let q = a - p;
+        let s = b - a;
+        let rCrossS = crossp(r, s);
+
+        if (rCrossS == 0.0) {
+            return false;
+        }
+
+        let dist = crossp(q, s) / rCrossS;
+        let u = crossp(q, r) / rCrossS;
+
+        if ((0.0 <= dist) && (0.0 <= u) && (u <= 1.0)) {
+            *distOut = dist;
+            *uOut = u;
+            return true;
+        }
+        return false;
+    }
+
+    fn onCircle(c: vec2f, centre: vec2f, radius: f32) -> f32 {
+        return clamp(4.0 * (radius - distance(c, centre)), 0.0, 1.0);
+    }
+
+    fn onCircleLine(c: vec2f, centre: vec2f, radius: f32) -> f32 {
+        return clamp(1.0 - 1.5 * abs(radius - distance(c, centre)), 0.0, 1.0);
+    }
+
+    fn onLine(c: f32, b: f32) -> f32 {
+        return clamp(1.0 - abs(b - c), 0.0, 1.0);
+    }
+
+    fn onBand(c: f32, mi: f32, ma: f32) -> f32 {
+        return clamp(ma - c + 1.0, 0.0, 1.0) * clamp(c - mi + 1.0, 0.0, 1.0);
+    }
+
+    fn onLineSegmentX(c: vec2f, b: f32, mi: f32, ma: f32) -> f32 {
+        return onLine(c.x, b) * onBand(c.y, mi, ma);
+    }
+
+    fn onLineSegmentY(c: vec2f, b: f32, mi: f32, ma: f32) -> f32 {
+        return onLine(c.y, b) * onBand(c.x, mi, ma);
+    }
+
+    fn onRect(c: vec2f, lt: vec2f, rb: vec2f) -> f32 {
+        return onBand(c.x, lt.x, rb.x) * onBand(c.y, lt.y, rb.y);
+    }
+
+    fn addBevel(
+        c: vec2f,
+        lt: vec2f,
+        rb: vec2f,
+        size: f32,
+        strength: f32,
+        lil: f32,
+        lit: f32,
+        colIn: vec3f
+    ) -> vec3f {
+        let xl = clamp((c.x - lt.x) / size, 0.0, 1.0);
+        let xr = clamp((rb.x - c.x) / size, 0.0, 1.0);
+        let yt = clamp((c.y - lt.y) / size, 0.0, 1.0);
+        let yb = clamp((rb.y - c.y) / size, 0.0, 1.0);
+
+        let factor = clamp(1.0 + strength * (lil * (xl - xr) + lit * (yb - yt)), 0.0, 2.0);
+        return mix(colIn, colIn * factor, onRect(c, lt, rb));
+    }
+
+    fn addKnob(c: vec2f, centre: vec2f, radius: f32, strength: f32, colIn: vec3f) -> vec3f {
+        let diff = centre - c;
+        let lenD = length(diff);
+        var lv = vec2f(0.0);
+        if (lenD > 0.00001) {
+            lv = diff / lenD;
+        }
+        let factor = 1.0 + strength * dot(lv, vec2f(-0.7071, 0.7071));
+        return mix(colIn, colIn * factor, onCircle(c, centre, radius));
+    }
+
+    fn stepeq(a: f32, b: f32) -> f32 {
+        return step(a, b) * step(b, a);
+    }
+
+    fn getMaterialColor(material: i32, uvIn: vec2f, decorationHash: f32) -> vec3f {
+        var fgcol = vec3f(0.0);
+        let uv = floor(modVec2(uvIn + vec2f(64.0), vec2f(64.0)));
+        let uvs = uv / 64.0;
+
+        let basecol = vec3f(mix(55.0 / 255.0, 84.0 / 255.0, uvs.y));
+        let br = hash2(uv);
+        var col = basecol;
+
+        if ((material == 0) || (material == 1)) {
+            let buv = vec2f(
+                modFloat(uv.x + 1.0 + (floor((uv.y + 1.0) / 16.0) * 16.0), 32.0),
+                modFloat(uv.y + 1.0, 16.0)
+            );
+            var bbr = mix(190.0 / 255.0, 91.0 / 255.0, buv.y / 14.0) + 0.05 * br;
+            if ((buv.x < 2.0) || (buv.y < 2.0)) {
+                bbr = 72.0 / 255.0;
+            }
+            col = vec3f(bbr * 0.95);
+            col = addBevel(buv, vec2f(1.0, 1.0), vec2f(31.5, 15.0), 2.0, 0.35, 1.0, 1.0, col);
+
+            if (material == 1) {
+                col *= 1.3 * colRGB(11.0, 50.0, 209.0);
+                col = mix(col, colRGB(2.0, 15.0, 86.0), onBand(uv.y, 14.0, 49.0));
+                col = mix(col, colRGB(9.0, 44.0, 185.0) * (0.9 + 0.1 * br), onBand(uv.y, 16.0, 47.0));
+                col = mix(col, colRGB(3.0, 25.0, 122.0), onBand(uv.y, 21.0, 42.0));
+                col = addBevel(uv, vec2f(-1.0, 16.0), vec2f(65.0, 21.0), 1.0, 0.35, 1.0, 1.0, col);
+                col = addBevel(uv, vec2f(-1.0, 43.0), vec2f(65.0, 48.0), 1.0, 0.35, 1.0, 1.0, col);
+
+                col = mix(col, colRGB(2.0, 11.0, 74.0), onRect(uv, vec2f(22.0, 22.0), vec2f(42.0, 42.0)));
+                col = mix(col, colRGB(9.0, 44.0, 185.0) * (0.95 + 0.1 * br), onRect(uv, vec2f(22.0, 23.0), vec2f(42.0, 40.0)));
+                col = addBevel(uv, vec2f(22.0, 23.0), vec2f(42.0, 40.0), 1.0, 0.2, -1.0, 1.0, col);
+                col = mix(col, mix(colRGB(2.0, 11.0, 74.0), colRGB(3.0, 25.0, 122.0), (uv.x - 26.0) / 3.0), onRect(uv, vec2f(26.0, 23.0), vec2f(29.0, 29.0)));
+                col = mix(col, mix(colRGB(2.0, 11.0, 74.0), colRGB(3.0, 25.0, 122.0), (uv.y - 34.0) / 2.0), onRect(uv, vec2f(22.0, 34.0), vec2f(29.0, 36.0)));
+                col = mix(col, mix(colRGB(2.0, 11.0, 74.0), colRGB(3.0, 25.0, 122.0), (uv.y - 27.0) / 2.0), onRect(uv, vec2f(35.0, 27.0), vec2f(42.0, 29.0)));
+                col = mix(col, mix(colRGB(2.0, 11.0, 74.0), colRGB(3.0, 25.0, 122.0), (uv.y - 34.0) / 8.0), onRect(uv, vec2f(35.0, 34.0), vec2f(38.0, 42.0)));
+            }
+        } else if (material == 2) {
+            let mx = modFloat(uv.x, 64.0 / 5.0);
+            let h1 = hash1(floor(uv.x / (64.0 / 5.0)));
+            let h2 = hash1(1.0 + 1431.16 * floor(uv.x / (64.0 / 5.0)));
+            let wavePat = (0.7 + h2) * abs(modFloat(h2 - uv.y * (0.05 + 0.1 * h2) + (1.0 + h1 + h2) * sin(mx * (0.1 + 0.2 * h2)), 2.0) - 1.0);
+            col = mix(colRGB(115.0, 75.0, 43.0), colRGB(71.0, 56.0, 26.0), smoothstep(0.2, 1.0, wavePat));
+
+            col = mix(col, mix(colRGB(40.0, 31.0, 13.0), colRGB(142.0, 91.0, 56.0), uv.x / 2.0), step(uv.x, 2.0));
+            col = mix(col, mix(colRGB(40.0, 31.0, 13.0), colRGB(142.0, 91.0, 56.0), (uv.x - 10.0) / 2.0), step(10.0, uv.x) * step(uv.x, 12.0));
+            col = mix(col, mix(colRGB(40.0, 31.0, 13.0), colRGB(142.0, 91.0, 56.0), (uv.x - 26.0) / 2.0), step(26.0, uv.x) * step(uv.x, 28.0));
+            col = mix(col, mix(colRGB(40.0, 31.0, 13.0), colRGB(142.0, 91.0, 56.0), (uv.x - 40.0) / 2.0), step(40.0, uv.x) * step(uv.x, 42.0));
+            col = mix(col, mix(colRGB(40.0, 31.0, 13.0), colRGB(142.0, 91.0, 56.0), (uv.x - 54.0) / 2.0), step(54.0, uv.x) * step(uv.x, 56.0));
+
+            col = mix(col, mix(colRGB(83.0, 60.0, 31.0), colRGB(142.0, 91.0, 56.0), uv.x - 8.0), step(8.0, uv.x) * step(uv.x, 9.0));
+            col = mix(col, mix(colRGB(83.0, 60.0, 31.0), colRGB(142.0, 91.0, 56.0), uv.x - 24.0), step(24.0, uv.x) * step(uv.x, 25.0));
+            col = mix(col, mix(colRGB(83.0, 60.0, 31.0), colRGB(142.0, 91.0, 56.0), uv.x - 38.0), step(38.0, uv.x) * step(uv.x, 39.0));
+            col = mix(col, mix(colRGB(83.0, 60.0, 31.0), colRGB(142.0, 91.0, 56.0), uv.x - 52.0), step(52.0, uv.x) * step(uv.x, 53.0));
+            col = mix(col, mix(colRGB(83.0, 60.0, 31.0), colRGB(142.0, 91.0, 56.0), uv.x - 62.0), step(62.0, uv.x));
+
+            col = mix(col, mix(colRGB(40.0, 31.0, 13.0), colRGB(142.0, 91.0, 56.0), uv.y / 2.0), step(uv.y, 2.0));
+            col *= 1.0 - 0.3 * stepeq(uv.y, 3.0);
+        } else if (material == MATERIAL_DOOR) {
+            fgcol = colRGB(44.0, 176.0, 175.0) * (0.95 + 0.15 * sin(-0.25 + 4.0 * ((-0.9 - uvs.y) / (1.3 - 0.8 * uvs.x))));
+            fgcol = addBevel(uv, vec2f(-1.0, 1.0), vec2f(62.0, 66.0), 2.0, 0.4, -1.0, -1.0, fgcol);
+            fgcol = addBevel(uv, vec2f(6.0, 6.0), vec2f(57.0, 57.0), 2.25, 0.5, -1.0, -1.0, fgcol);
+            fgcol = mix(addKnob(modVec2(uv, vec2f(8.0)), vec2f(3.5), 1.65, 0.5, fgcol), fgcol, onRect(uv, vec2f(6.0, 6.0), vec2f(57.0, 57.0)));
+
+            fgcol *= 1.0 - 0.2 * onRect(uv, vec2f(13.5, 28.5), vec2f(22.5, 44.5));
+            fgcol = mix(fgcol, mix(colRGB(44.0, 44.0, 44.0), colRGB(152.0, 152.0, 152.0), (uv.x + (43.0 - uv.y) - 15.0) / 25.0), onRect(uv, vec2f(15.0, 27.0), vec2f(24.0, 43.0)));
+            fgcol = addBevel(uv, vec2f(15.0, 27.0), vec2f(24.0, 43.0), 1.0, 0.45, 1.0, 1.0, fgcol);
+            fgcol = mix(fgcol, addKnob(modVec2(uv, vec2f(6.0)), vec2f(4.25, 5.5), 1.15, 0.75, fgcol), onRect(uv, vec2f(15.0, 27.0), vec2f(24.0, 43.0)));
+
+            fgcol *= 1.0 - 0.5 * onRect(uv, vec2f(16.5, 33.5), vec2f(20.5, 38.5));
+            fgcol = mix(fgcol, mix(colRGB(88.0, 84.0, 11.0), colRGB(251.0, 242.0, 53.0), (uv.x + (37.0 - uv.y) - 18.0) / 7.0), onRect(uv, vec2f(18.0, 33.0), vec2f(21.0, 37.0)));
+            fgcol = mix(fgcol, vec3f(0.0), onRect(uv, vec2f(19.0, 34.0), vec2f(20.0, 35.7)));
+
+            fgcol *= 1.0 - 0.2 * onRect(uv, vec2f(6.5, 29.5), vec2f(10.5, 41.5));
+            fgcol = mix(fgcol, mix(colRGB(88.0, 84.0, 11.0), colRGB(251.0, 242.0, 53.0), (uv.x + (40.0 - uv.y) - 9.0) / 13.0), onRect(uv, vec2f(9.0, 29.0), vec2f(11.0, 40.0)));
+            fgcol = addBevel(uv, vec2f(9.0, 29.0), vec2f(11.0, 40.0), 0.75, 0.5, 1.0, 1.0, fgcol);
+
+            col = mix(basecol, fgcol, onRect(uv, vec2f(1.0, 1.0), vec2f(62.0, 62.0)));
+        } else if (material == MATERIAL_DOORWAY) {
+            fgcol = colRGB(44.0, 176.0, 175.0) * (0.95 + 0.15 * sin(-0.25 + 4.0 * ((-0.9 - uvs.y) / (1.3 - 0.8 * uvs.x))));
+            let uvhx = vec2f(32.0 - abs(uv.x - 32.0), uv.y);
+            fgcol = addBevel(uvhx, vec2f(-1.0, 1.0), vec2f(28.0, 66.0), 2.0, 0.4, -1.0, -1.0, fgcol);
+            fgcol = addBevel(uvhx, vec2f(6.0, 6.0), vec2f(23.0, 57.0), 2.25, 0.5, -1.0, -1.0, fgcol);
+            fgcol = mix(addKnob(vec2f(modFloat(uvhx.x, 22.0), modFloat(uvhx.y, 28.0)), vec2f(3.5), 1.65, 0.5, fgcol), fgcol, onRect(uvhx, vec2f(6.0, 6.0), vec2f(24.0, 57.0)));
+            fgcol = mix(fgcol, vec3f(0.0), onRect(uv, vec2f(29.0, 1.0), vec2f(35.0, 63.0)));
+            col = mix(basecol, fgcol, onRect(uv, vec2f(1.0, 1.0), vec2f(62.0, 62.0)));
+        }
+
+        if ((decorationHash > 0.93) && (material < (NUM_MATERIALS + 1))) {
+            let prisoncoords = vec4f(12.0, 14.0, 52.0, 62.0);
+            col *= 1.0 - 0.5 * onRect(uv, vec2f(11.0, 13.0), vec2f(53.0, 63.0));
+            col = mix(col, colRGB(72.0, 72.0, 72.0), stepeq(uv.x, 53.0) * step(modFloat(uv.y + 2.0, 25.0), 5.0) * step(13.0, uv.y));
+            col = mix(col, colRGB(100.0, 100.0, 100.0), stepeq(uv.x, 53.0) * step(modFloat(uv.y + 1.0, 25.0), 3.0) * step(13.0, uv.y));
+
+            var pcol = vec3f(0.0) + colRGB(100.0, 100.0, 100.0) * step(modFloat(uv.x - 4.0, 7.0), 0.0);
+            pcol += colRGB(55.0, 55.0, 55.0) * step(modFloat(uv.x - 5.0, 7.0), 0.0);
+            pcol = addBevel(uv, vec2f(0.0, 17.0), vec2f(63.0, 70.0), 3.0, 0.8, 0.0, -1.0, pcol);
+            pcol = addBevel(uv, vec2f(0.0, 45.0), vec2f(22.0, 70.0), 3.0, 0.8, 0.0, -1.0, pcol);
+
+            fgcol = colRGB(72.0, 72.0, 72.0);
+            fgcol = addBevel(uv, prisoncoords.xy, prisoncoords.zw + vec2f(1.0, 1.0), 1.0, 0.5, -1.0, 1.0, fgcol);
+            fgcol = addBevel(uv, prisoncoords.xy + vec2f(3.0, 3.0), prisoncoords.zw - vec2f(2.0, 1.0), 1.0, 0.5, 1.0, -1.0, fgcol);
+            fgcol = mix(fgcol, pcol, onRect(uv, prisoncoords.xy + vec2f(3.0, 3.0), prisoncoords.zw - vec2f(3.0, 2.0)));
+            fgcol = mix(fgcol, colRGB(72.0, 72.0, 72.0), onRect(uv, vec2f(15.0, 32.5), vec2f(21.0, 44.0)));
+
+            fgcol = mix(fgcol, mix(colRGB(0.0, 0.0, 0.0), colRGB(43.0, 43.0, 43.0), uv.y - 37.0), stepeq(uv.x, 15.0) * step(37.0, uv.y) * step(uv.y, 38.0));
+            fgcol = mix(fgcol, mix(colRGB(0.0, 0.0, 0.0), colRGB(43.0, 43.0, 43.0), (uv.y - 37.0) / 3.0), stepeq(uv.x, 17.0) * step(37.0, uv.y) * step(uv.y, 40.0));
+            fgcol = mix(fgcol, colRGB(43.0, 43.0, 43.0), stepeq(uv.x, 18.0) * step(37.0, uv.y) * step(uv.y, 41.0));
+            fgcol = mix(fgcol, mix(colRGB(0.0, 0.0, 0.0), colRGB(100.0, 100.0, 100.0), (uv.y - 37.0) / 3.0), stepeq(uv.x, 18.0) * step(36.0, uv.y) * step(uv.y, 40.0));
+            fgcol = mix(fgcol, colRGB(43.0, 43.0, 43.0), stepeq(uv.x, 19.0) * step(37.0, uv.y) * step(uv.y, 40.0));
+
+            fgcol = mix(fgcol, mix(colRGB(84.0, 84.0, 84.0), colRGB(108.0, 108.0, 108.0), (uv.x - 15.0) / 2.0), stepeq(uv.y, 32.0) * step(15.0, uv.x) * step(uv.x, 17.0));
+            fgcol = mix(fgcol, colRGB(81.0, 81.0, 81.0), stepeq(uv.y, 32.0) * step(20.0, uv.x) * step(uv.x, 21.0));
+
+            col = mix(col, fgcol, onRect(uv, prisoncoords.xy, prisoncoords.zw));
+        } else if ((decorationHash > 0.63) && (material < (NUM_MATERIALS + 1))) {
+            let uvc = uv - vec2f(32.0, 30.0);
+
+            let shadowcoords = vec4f(14.0, 7.0, 54.0, max(56.0 + sin(uv.x * 0.32 - 1.0), 56.0));
+            col *= 1.0 - 0.3 * onRect(uv, vec2f(6.0, 6.0), vec2f(61.0, 7.0));
+            col *= 1.0 - 0.3 * clamp(0.25 * (56.0 - uv.x), 0.0, 1.0) * onRect(uv, shadowcoords.xy, shadowcoords.zw);
+
+            col = mix(col, colRGB(250.0, 167.0, 98.0), onLineSegmentX(vec2f(abs(uv.x - 32.0), uv.y), 26.0, 4.0, 6.5));
+            col = mix(col, colRGB(251.0, 242.0, 53.0), onLineSegmentY(uv, 5.0, 4.0, 60.0));
+            col = mix(col, colRGB(155.0, 76.0, 17.0), onLineSegmentY(uv, 6.0, 4.0, 60.0));
+            col = mix(col, colRGB(202.0, 96.0, 25.0), onLineSegmentY(vec2f(abs(uv.x - 32.0), uv.y), 6.0, 26.0, 28.0));
+            col = mix(col, colRGB(251.0, 242.0, 53.0), onLineSegmentX(vec2f(abs(uv.x - 32.0), uv.y), 25.0, 3.0, 7.0));
+            col = mix(col, colRGB(252.0, 252.0, 217.0), onLineSegmentX(vec2f(abs(uv.x - 32.0), uv.y), 25.0, 4.3, 5.5));
+            col = mix(col, colRGB(252.0, 252.0, 217.0), onLineSegmentX(vec2f(abs(uv.x - 32.0), uv.y), 26.0, 5.3, 5.5));
+            col = mix(col, colRGB(0.0, 0.0, 0.0), onLineSegmentY(vec2f(abs(uv.x - 32.0), uv.y), 6.0, 18.3, 19.5));
+
+            let flagcoords = vec4f(
+                13.0,
+                min(9.5 - pow(5.5 * (uvs.x - 0.5), 2.0), 9.0),
+                51.0,
+                max(55.0 + sin(uv.x * 0.4 + 2.7), 55.0)
+            );
+
+            fgcol = colRGB(249.0, 41.0, 27.0);
+            fgcol = mix(fgcol, colRGB(255.0, 255.0, 255.0), onBand(min(abs(uvc.x), abs(uvc.y)), 2.0, 4.0));
+            fgcol = mix(fgcol, colRGB(72.0, 72.0, 72.0), onLine(min(abs(uvc.x), abs(uvc.y)), 3.0));
+
+            fgcol = mix(fgcol, colRGB(255.0, 255.0, 255.0), onCircle(uv, vec2f(32.0, 30.0), 12.5));
+            fgcol = mix(fgcol, colRGB(0.0, 0.0, 0.0), onCircleLine(uv, vec2f(32.0, 30.0), 11.0));
+            fgcol = mix(fgcol, colRGB(0.0, 0.0, 0.0), onCircleLine(uv, vec2f(32.0, 30.0), 9.0));
+
+            let uvr = vec2f((uvc.x - uvc.y) * 0.7071, (uvc.y + uvc.x) * 0.7071) * sign(uvc.x + 0.5);
+            fgcol = mix(fgcol, colRGB(72.0, 72.0, 72.0), onRect(uvr, vec2f(-1.0, -1.0), vec2f(1.0, 4.0)));
+            fgcol = mix(fgcol, colRGB(72.0, 72.0, 72.0), onRect(uvr, vec2f(-4.2, 4.2), vec2f(1.0, 6.15)));
+            fgcol = mix(fgcol, colRGB(72.0, 72.0, 72.0), onRect(uvr, vec2f(-1.0, -1.0), vec2f(4.0, 1.0)));
+            fgcol = mix(fgcol, colRGB(72.0, 72.0, 72.0), onRect(uvr, vec2f(4.2, -1.0), vec2f(6.15, 4.2)));
+
+            fgcol *= 0.8 + 0.2 * sin(uv.x * 0.4 + 2.7);
+            fgcol *= 0.8 + 0.2 * clamp(0.5 * (uv.y - 7.0), 0.0, 1.0);
+
+            col = mix(col, fgcol, onRect(uv, flagcoords.xy, flagcoords.zw));
+        }
+
+        col = floor((col + 0.5 * modFloat(uv.x + uv.y, 2.0) / 32.0) * 32.0) / 32.0;
+        return col;
+    }
+
+    fn getObjectColor(uvIn: vec2f, icolOut: ptr<function, vec3f>) -> bool {
+        let uv = floor(modVec2(uvIn, vec2f(64.0)));
+        var col = vec3f(20.0 / 255.0);
+
+        var d = distance(uv * vec2f(1.0, 2.0), vec2f(28.1, 5.8) * vec2f(1.0, 2.0));
+        col = mix(col, mix(colRGB(41.0, 250.0, 46.0), colRGB(13.0, 99.0, 12.0), clamp(d / 8.0 - 0.2, 0.0, 1.0)), onCircle(uv, vec2f(31.0, 13.6), 11.7) * step(uv.y, 6.0));
+        col = mix(col, colRGB(9.0, 75.0, 6.0), onCircleLine(uv, vec2f(31.0, 14.0), 11.6) * step(length(uv - vec2f(31.0, 13.6)), 11.7) * step(uv.y, 6.0));
+        col = mix(col, colRGB(100.0, 100.0, 100.0), onLine(abs(uv.x - 31.0), 1.0) * step(uv.y, 1.0));
+        col = mix(col, colRGB(140.0, 140.0, 140.0), onLine(abs(uv.x - 31.0), 0.25) * step(uv.y, 1.0) * step(1.0, uv.y));
+
+        d = distance(uv * vec2f(1.0, 2.0), vec2f(30.5, 6.5) * vec2f(1.0, 2.0));
+        col = mix(col, mix(colRGB(41.0, 250.0, 46.0), colRGB(13.0, 99.0, 12.0), clamp(abs(uv.x - 31.0) / 4.0 - 1.25, 0.0, 1.0)), step(abs(uv.x - 31.0), 9.0) * stepeq(uv.y, 7.0));
+        col = mix(col, mix(colRGB(41.0, 250.0, 46.0), colRGB(16.0, 123.0, 17.0), clamp(abs(uv.x - 31.0) / 4.0 - 1.25, 0.0, 1.0)), step(abs(uv.x - 31.0), 9.0) * stepeq(uv.y, 8.0));
+        col = mix(col, mix(colRGB(133.0, 250.0, 130.0), colRGB(22.0, 150.0, 23.0), clamp(abs(uv.x - 31.0) / 4.0 - 0.75, 0.0, 1.0)), step(abs(uv.x - 31.0), 7.0) * stepeq(uv.y, 9.0));
+
+        col = mix(col, mix(colRGB(255.0, 251.0, 187.0), col, clamp(d / 4.5 - 0.6, 0.0, 1.0)), onCircle(uv, vec2f(31.0, 1.0), 10.2) * step(uv.y, 8.0) * step(7.0, uv.y));
+        col = mix(col, mix(colRGB(255.0, 255.0, 255.0), col, clamp(d / 4.0 - 0.7, 0.0, 1.0)), onCircle(uv, vec2f(31.0, 1.0), 7.2) * step(uv.y, 8.0) * step(7.0, uv.y));
+
+        d = distance(vec2f(modFloat(uv.x, 32.0), uv.y) * vec2f(1.5, 30.0 / 3.0), vec2f(16.0, 61.5) * vec2f(1.5, 30.0 / 3.0));
+        col = mix(col, mix(colRGB(168.0, 168.0, 168.0), colRGB(124.0, 124.0, 124.0), clamp(d / 15.0 - 0.5, 0.0, 1.0)), step(d, 24.5));
+        col = mix(col, mix(colRGB(124.0, 124.0, 124.0), colRGB(140.0, 140.0, 140.0), clamp((uv.y - 59.0) / 1.0, 0.0, 1.0)), step(59.0, uv.y) * step(uv.x, 57.0) * step(7.0, uv.x));
+        col = mix(col, mix(colRGB(168.0, 168.0, 168.0), colRGB(124.0, 124.0, 124.0), clamp(abs(32.0 - uv.x) / 10.0 - 2.0, 0.0, 1.0)), step(uv.y, 62.0) * step(62.0, uv.y) * step(uv.x, 61.0) * step(3.0, uv.x));
+        col = mix(col, mix(colRGB(152.0, 152.0, 152.0), colRGB(124.0, 124.0, 124.0), clamp(abs(32.0 - uv.x) / 10.0 - 2.25, 0.0, 1.0)), step(uv.y, 61.0) * step(61.0, uv.y) * step(uv.x, 59.0) * step(5.0, uv.x));
+
+        col = floor(col * 32.0) / 32.0;
+        let bgMatch = vec3f(floor((20.0 / 255.0) * 32.0) / 32.0);
+        if (any(col != bgMatch)) {
+            *icolOut = col;
+            return true;
+        }
+        return false;
+    }
+
+    fn isWall(vos: vec2f) -> bool {
+        let m = modVec2(vos, vec2f(ROOM_SIZE));
+        return (vos.y < 0.4 * ROOM_SIZE) || (vos.y > 2.75 * ROOM_SIZE) || (m.x == 0.0) || (m.y == 0.0);
+    }
+
+    fn isDoor(vos: vec2f) -> bool {
+        if (!isWall(vos)) {
+            return false;
+        }
+        let mHalf = modVec2(vos, vec2f(ROOM_SIZE * 0.5));
+        let mFull = modVec2(vos, vec2f(ROOM_SIZE));
+        let condA = (hash2(vos) > 0.75) && ((mHalf.x == 2.0) || (mHalf.y == 2.0));
+        let condB = (mFull.x == ROOM_SIZE * 0.5) || (mFull.y == ROOM_SIZE * 0.5);
+        return condA || condB;
+    }
+
+    fn isObject(vos: vec2f) -> bool {
+        return hash2(vos * 10.0) > 0.95;
+    }
+
+    fn mapCell(vos: vec2f) -> bool {
+        return isObject(vos) || isWall(vos);
+    }
+
+    fn intersectSprite(
+        ro: vec3f,
+        rd: vec3f,
+        vos: vec3f,
+        nor: vec3f,
+        uvOut: ptr<function, vec2f>
+    ) -> bool {
+        var dist: f32 = 0.0;
+        var u: f32 = 0.0;
+        let a = vos.xz + nor.zx * vec2f(-0.5, 0.5) + vec2f(0.5, 0.5);
+        let b = vos.xz - nor.zx * vec2f(-0.5, 0.5) + vec2f(0.5, 0.5);
+
+        if (intersectSegment(ro, rd, a, b, &dist, &u)) {
+            var uv = vec2f(u, 1.0 - (ro + dist * rd).y);
+            if (sign(nor.x) < 0.0) {
+                uv.x = 1.0 - uv.x;
+            }
+            *uvOut = uv;
+            return (uv.y > 0.0) && (uv.y < 1.0);
+        }
+        return false;
+    }
+
+    fn getMaterialId(vos: vec2f) -> i32 {
+        return i32(modFloat(521.21 * hash2(floor((vos - vec2f(0.5)) / ROOM_SIZE)), f32(NUM_MATERIALS)));
+    }
+
+    fn getColorForPosition(
+        ro: vec3f,
+        rd: vec3f,
+        vos: vec3f,
+        pos: vec3f,
+        nor: vec3f,
+        rdcenter: vec3f,
+        colOut: ptr<function, vec3f>
+    ) -> bool {
+        var uv = vec2f(0.0);
+        var col = *colOut;
+
+        if (isWall(vos.xz)) {
+            if (isDoor(vos.xz)) {
+                if (intersectSprite(ro, rd, vos + nor * 0.03, nor, &uv)) {
+                    uv.x -= clamp(2.0 - 0.75 * distance(ro.xz, vos.xz + vec2f(0.5)), 0.0, 1.0);
+                    if (uv.x > 0.0) {
+                        col = getMaterialColor(MATERIAL_DOOR, uv * 64.0, 0.0);
+                        *colOut = col;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            if ((pos.y <= 1.0) && (pos.y >= 0.0)) {
+                let mpos = vec2f(dot(vec3f(-nor.z, 0.0, nor.x), pos), -pos.y);
+                let sha = 0.6 + 0.4 * abs(nor.z);
+                let matId = select(getMaterialId(vos.xz), MATERIAL_DOORWAY, isDoor(vos.xz + nor.xz));
+                col = getMaterialColor(matId, mpos * 64.0, hash2(vos.xz));
+                col *= sha;
+                *colOut = col;
+                return true;
+            }
+            return true;
+        }
+
+        let noAdjWall = !isWall(vos.xz + vec2f(1.0, 0.0)) &&
+                        !isWall(vos.xz + vec2f(-1.0, 0.0)) &&
+                        !isWall(vos.xz + vec2f(0.0, -1.0)) &&
+                        !isWall(vos.xz + vec2f(0.0, 1.0));
+
+        if (isObject(vos.xz) && noAdjWall && intersectSprite(ro, rd, vos, rdcenter, &uv)) {
+            return getObjectColor(uv * 64.0, colOut);
+        }
+
+        return false;
+    }
+
+    fn castRay(ro: vec3f, rd: vec3f, rdcenter: vec3f, colOut: ptr<function, vec3f>) -> bool {
+        var pos = floor(ro);
+        let ri = 1.0 / rd;
+        let rs = sign(rd);
+        var dis = (pos - ro + 0.5 + rs * 0.5) * ri;
+
+        var mm = vec3f(0.0);
+        var hit = false;
+
+        for (var i: i32 = 0; i < MAXSTEPS; i++) {
+            if (!hit) {
+                mm = step(dis.xyz, dis.zyx);
+                dis += mm * rs * ri;
+                pos += mm * rs;
+
+                if (mapCell(pos.xz)) {
+                    let mini = (pos - ro + 0.5 - 0.5 * rs) * ri;
+                    let tHit = max(mini.x, mini.z);
+                    hit = getColorForPosition(ro, rd, pos, ro + rd * tHit, -mm * rs, rdcenter, colOut);
+                }
+            }
+        }
+        return hit;
+    }
+
+    fn ccos(a: f32) -> f32 {
+        return cos(clamp(a, 0.0, 1.0) * 1.57079632679);
+    }
+
+    fn csin(a: f32) -> f32 {
+        return sin(clamp(a, 0.0, 1.0) * 1.57079632679);
+    }
+
+    fn path(t: f32) -> vec3f {
+        let tmod = modFloat(t / SECONDS_IN_ROOM, 8.0);
+        let pos = vec3f(4.0 * ROOM_SIZE * floor(t / (SECONDS_IN_ROOM * 8.0)) + 0.5, 0.5, 0.5 * ROOM_SIZE + 0.5);
+        return pos + ROOM_SIZE * vec3f(
+            clamp(tmod, 0.0, 1.0) + clamp(tmod - 4.0, 0.0, 1.0) + 0.5 * (2.0 + csin(tmod - 1.0) - ccos(tmod - 3.0) + csin(tmod - 5.0) - ccos(tmod - 7.0)),
+            0.0,
+            clamp(tmod - 2.0, 0.0, 1.0) - clamp(tmod - 6.0, 0.0, 1.0) + 0.5 * (-ccos(tmod - 1.0) + csin(tmod - 3.0) + ccos(tmod - 5.0) - csin(tmod - 7.0))
+        );
+    }
+
+    @fragment
+    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let t = sunbird.time + 40.0;
+
+        let q = pos.xy / res;
+        var p = -1.0 + 2.0 * q;
+        p.x *= res.x / res.y;
+
+        let ro = path(t);
+        let ta = path(t + 0.1);
+
+        let rdcenter = rotateY(normalize(ta - ro), 0.3 * cos(t * 0.75));
+        let uu = normalize(cross(vec3f(0.0, 1.0, 0.0), rdcenter));
+        let vv = normalize(cross(rdcenter, uu));
+        let rd = normalize(p.x * uu + p.y * vv + 2.5 * rdcenter);
+
+        var col = select(vec3f(112.0 / 255.0), vec3f(56.0 / 255.0), rd.y > 0.0);
+        castRay(ro, rd, rdcenter, &col);
+
+        return vec4f(col, 1.0);
+    }
+}
