@@ -1,0 +1,300 @@
+/**
+ * @name Crystal View
+ * @description High-saturation rainbow crystal lattice with vivid edge glow, crisp specular highlights and flowing noise reflections.
+ * @author Toxin.Zero
+ * @tags abstract, psychedelic
+ * @version 1.4.1
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(11 6 19 / 28%);
+    --bg-secondary: rgb(11 6 19 / 20%);
+    --bg-primary: rgb(8 4 14 / 15%);
+
+    --bg-elevated: rgb(20 10 34 / 96%);
+    --modal-background: rgb(15 7 26 / 98%);
+
+    --accent-color: #c85aff;
+
+    --text-normal: #faf5ff;
+    --text-muted: #c8b6e6;
+
+    --ui-border-color: rgb(200 90 255 / 28%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #10071c;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(200 90 255 / 14%);
+    --background-modifier-active: rgb(200 90 255 / 22%);
+    --background-modifier-selected: rgb(200 90 255 / 28%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #c8b6e6;
+    --text-link: #d88cff;
+
+    --channels-default: #c8b6e6;
+    --channel-icon: #a488cf;
+
+    --interactive-normal: #e4d4fc;
+    --interactive-hover: #ffffff;
+    --interactive-active: #d88cff;
+    --interactive-muted: #765c9e;
+
+    --button-filled-brand-background: #892be2;
+    --button-filled-brand-background-hover: #a242ff;
+    --button-filled-brand-background-active: #6218ab;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #892be2;
+    --control-primary-background-hover: #a242ff;
+    --control-primary-background-active: #6218ab;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(15 7 25 / 90%);
+    --input-background: rgb(15 7 25 / 90%);
+
+    --scrollbar-thin-thumb: #7a22cc;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #7a22cc;
+    --scrollbar-auto-track: #0a0412;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #892be2;
+    --brand-experiment-600: #6218ab;
+}
+
+@shader background {
+    struct HeightSample {
+        h: f32,
+        objId: i32,
+    };
+
+    struct NormalSample {
+        normal: vec3f,
+        edge: f32,
+    };
+
+    const FAR_DIST: f32 = 3.0;
+    const FOCAL: f32 = 0.6;
+    const HUE_SPEED: f32 = 0.55;
+
+    fn rot2(a: f32) -> mat2x2<f32> {
+        let v = sin(vec2f(1.570796, 0.0) + a);
+        return mat2x2<f32>(
+            vec2f(v.x, -v.y),
+            vec2f(v.y, v.x)
+        );
+    }
+
+    fn hueRotate(c: vec3f, a: f32) -> vec3f {
+        let k = vec3f(0.57735027);
+        let cs = cos(a);
+        let sn = sin(a);
+        return c * cs + cross(k, c) * sn + k * dot(k, c) * (1.0 - cs);
+    }
+
+    fn n3D(pIn: vec3f) -> f32 {
+        const s = vec3f(7.0, 157.0, 113.0);
+        let ip = floor(pIn);
+        var p = pIn - ip;
+        let hBase = vec4f(0.0, s.y, s.z, s.y + s.z) + dot(ip, s);
+        p = p * p * (3.0 - 2.0 * p);
+        let h0 = mix(fract(sin(hBase) * 43758.5453), fract(sin(hBase + vec4f(s.x)) * 43758.5453), vec4f(p.x));
+        let hxy = mix(vec2f(h0.x, h0.y), vec2f(h0.z, h0.w), vec2f(p.y));
+        return mix(hxy.x, hxy.y, p.z);
+    }
+
+    fn proceduralTex3D(p: vec3f, n: vec3f) -> vec3f {
+        var nw = max(abs(n) - vec3f(0.2), vec3f(0.001));
+        nw /= (nw.x + nw.y + nw.z);
+
+        let nYz = n3D(p.yzx * 4.5) * 0.65 + n3D(p.yzx * 11.0) * 0.35;
+        let nZx = n3D(p.zxy * 4.5) * 0.65 + n3D(p.zxy * 11.0) * 0.35;
+        let nXy = n3D(p.xyz * 4.5) * 0.65 + n3D(p.xyz * 11.0) * 0.35;
+
+        let tYz = vec3f(1.0, 0.58, 0.72) * (0.45 + 0.55 * nYz);
+        let tZx = vec3f(0.58, 0.92, 1.0) * (0.45 + 0.55 * nZx);
+        let tXy = vec3f(0.95, 0.62, 1.0) * (0.45 + 0.55 * nXy);
+
+        let blended = tYz * nw.x + tZx * nw.y + tXy * nw.z;
+        return blended * blended;
+    }
+
+    fn hash22(pIn: vec2f, iTime: f32) -> vec2f {
+        let n = sin(dot(pIn, vec2f(41.0, 289.0)));
+        let raw = fract(vec2f(262144.0, 32768.0) * n);
+        return sin(raw * 6.2831853 + vec2f(iTime)) * 0.45 + vec2f(0.5);
+    }
+
+    fn voronoi2D(pIn: vec2f, iTime: f32) -> f32 {
+        let g = floor(pIn);
+        let p = pIn - g;
+        var d = vec3f(1.0);
+
+        for (var y: i32 = -1; y <= 1; y++) {
+            for (var x: i32 = -1; x <= 1; x++) {
+                let cellOffset = vec2f(f32(x), f32(y));
+                let delta = cellOffset + hash22(g + cellOffset, iTime) - p;
+                d.z = dot(delta, delta);
+                d.y = max(d.x, min(d.y, d.z));
+                d.x = min(d.x, d.z);
+            }
+        }
+
+        return max(d.y / 1.2 - d.x, 0.0) / 1.2;
+    }
+
+    fn sampleHeight(p: vec3f, iTime: f32) -> HeightSample {
+        var res: HeightSample;
+        res.objId = 0;
+        var c = voronoi2D(p.xy * 4.0, iTime);
+
+        if (c < 0.07) {
+            c = smoothstep(0.7, 1.0, 1.0 - c) * 0.2;
+            res.objId = 1;
+        }
+
+        res.h = c;
+        return res;
+    }
+
+    fn mapPlane(p: vec3f, iTime: f32) -> f32 {
+        let hs = sampleHeight(p, iTime);
+        return 1.0 - p.z - hs.h * 0.1;
+    }
+
+    fn calcNormalAndEdge(p: vec3f, iTime: f32) -> NormalSample {
+        var res: NormalSample;
+        const e: f32 = 0.005;
+
+        let d1 = mapPlane(p + vec3f(e, 0.0, 0.0), iTime);
+        let d2 = mapPlane(p - vec3f(e, 0.0, 0.0), iTime);
+        let d3 = mapPlane(p + vec3f(0.0, e, 0.0), iTime);
+        let d4 = mapPlane(p - vec3f(0.0, e, 0.0), iTime);
+        let d5 = mapPlane(p + vec3f(0.0, 0.0, e), iTime);
+        let d6 = mapPlane(p - vec3f(0.0, 0.0, e), iTime);
+        let d0 = mapPlane(p, iTime) * 2.0;
+
+        var edgeVal = abs(d1 + d2 - d0) + abs(d3 + d4 - d0) + abs(d5 + d6 - d0);
+        edgeVal = smoothstep(0.0, 1.0, sqrt(max(edgeVal / (e * 2.0), 0.0)));
+
+        let grad = vec3f(d1 - d2, d3 - d4, d5 - d6);
+        let len = length(grad);
+        res.normal = select(grad / max(len, 0.00001), vec3f(0.0, 0.0, -1.0), len < 0.00001);
+        res.edge = edgeVal;
+        return res;
+    }
+
+    fn eMap(rdIn: vec3f, iTime: f32) -> vec3f {
+        let sRd = rdIn;
+        var rd = rdIn;
+        rd = vec3f(rd.xy - vec2f(iTime * 0.25), rd.z);
+        rd *= 3.0;
+
+        let cRaw = n3D(rd) * 0.57 + n3D(rd * 2.0) * 0.28 + n3D(rd * 4.0) * 0.15;
+        let c = smoothstep(0.42, 0.98, cRaw);
+
+        let col = vec3f(pow(c, 6.0), pow(c, 1.8), min(c * 1.85, 1.0)) * 1.35;
+        let mixFactor = clamp(sRd * 0.35 + vec3f(0.35), vec3f(0.0), vec3f(1.0));
+        return mix(col, col.yzx, mixFactor);
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let o = vec3f(0.0);
+        var l = o + vec3f(0.0, 0.0, -1.0);
+        var r = normalize(vec3f(fragCoord - res * 0.5, res.y * FOCAL));
+
+        let rotAng = rot2(iTime / 8.0) * r.xy;
+        r = normalize(vec3f(rotAng, r.z));
+
+        let rz = max(r.z, 0.25);
+        var t: f32 = 0.88 / rz;
+        var stopped = false;
+
+        for (var i: i32 = 0; i < 24; i++) {
+            if (!stopped) {
+                let d = mapPlane(o + r * t, iTime);
+                if (abs(d) < 0.001 || t > FAR_DIST) {
+                    stopped = true;
+                } else {
+                    t += d * 0.8 / rz;
+                }
+            }
+        }
+
+        t = min(t, FAR_DIST);
+        var col = vec3f(0.0);
+        var hueAngle = iTime * HUE_SPEED;
+
+        if (t < FAR_DIST) {
+            let p = o + r * t;
+            let ns = calcNormalAndEdge(p, iTime);
+            let n = ns.normal;
+            let edge = ns.edge;
+
+            let lVec = l - p;
+            let dist = max(length(lVec), 0.001);
+            l = lVec / dist;
+
+            let hs = sampleHeight(p, iTime);
+            let hm = hs.h;
+            let objId = hs.objId;
+
+            hueAngle += p.x * 1.25 + p.y * 0.95 + hm * 2.6;
+
+            let tx = proceduralTex3D(p * 2.0 + vec3f(hm * 0.2), n);
+            col = vec3f(hm * 0.85 + 0.25) * vec3f(1.75) * tx;
+
+            let gray = dot(col, vec3f(0.299, 0.587, 0.114));
+            if (objId == 0) {
+                col *= vec3f(min(gray * 1.75, 1.0), pow(max(gray, 0.0), 3.2), pow(max(gray, 0.0), 12.0)) * 2.4;
+            } else {
+                col *= 0.14;
+            }
+
+            let df = max(dot(l, n), 0.0);
+            var sp = pow(max(dot(reflect(-l, n), -r), 0.0), 28.0);
+            if (objId == 1) {
+                sp *= sp;
+            }
+
+            col = col * (df + 0.82) + vec3f(1.0, 0.94, 0.98) * sp * 1.15 + vec3f(0.45, 0.85, 1.0) * pow(sp, 24.0) * 1.2;
+
+            var em = eMap(reflect(r, n), iTime);
+            if (objId == 1) {
+                em *= 0.65;
+            }
+            col += em * 1.25;
+
+            let pulse = 0.45 + 0.35 * sin(iTime * 1.6 + p.x * 4.0 + p.y * 3.0);
+            let glow = hueRotate(vec3f(0.75, 0.2, 0.95), hueAngle * 0.5) * edge * pulse;
+            col *= 1.0 - edge * 0.72;
+            col += glow * 0.68;
+            col *= 1.0 / (1.0 + dist * dist * 0.1);
+        }
+
+        let lum = dot(col, vec3f(0.299, 0.587, 0.114));
+        col = mix(vec3f(lum), col, 1.68);
+        col = hueRotate(col, hueAngle);
+
+        let uv = (fragCoord - res * 0.5) / res.y;
+        let vig = 1.0 - smoothstep(0.65, 1.45, length(uv));
+        col *= mix(0.68, 1.0, vig);
+
+        return vec4f(sqrt(clamp(col, vec3f(0.0), vec3f(1.0))), 1.0);
+    }
+}
