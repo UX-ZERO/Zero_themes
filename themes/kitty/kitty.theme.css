@@ -1,0 +1,465 @@
+/**
+ * @name Kitty
+ * @description Stylized 3D cat character on a glowing platform with breathing and blinking animations, whiskers, and rim lighting.
+ * @author Toxin.Zero
+ * @tags minimal
+ * @version 1.2.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(6 12 18 / 28%);
+    --bg-secondary: rgb(6 12 18 / 20%);
+    --bg-primary: rgb(4 8 13 / 15%);
+
+    --bg-elevated: rgb(11 18 27 / 96%);
+    --modal-background: rgb(8 13 20 / 98%);
+
+    --accent-color: #59edff;
+
+    --text-normal: #effaff;
+    --text-muted: #9fc4d4;
+
+    --ui-border-color: rgb(89 237 255 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #080f17;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(89 237 255 / 12%);
+    --background-modifier-active: rgb(89 237 255 / 19%);
+    --background-modifier-selected: rgb(89 237 255 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #9fc4d4;
+    --text-link: #8cf3ff;
+
+    --channels-default: #9fc4d4;
+    --channel-icon: #7aa7ba;
+
+    --interactive-normal: #ccebf5;
+    --interactive-hover: #ffffff;
+    --interactive-active: #8cf3ff;
+    --interactive-muted: #537382;
+
+    --button-filled-brand-background: #238ea8;
+    --button-filled-brand-background-hover: #35b2cf;
+    --button-filled-brand-background-active: #166375;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #238ea8;
+    --control-primary-background-hover: #35b2cf;
+    --control-primary-background-active: #166375;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(8 14 21 / 90%);
+    --input-background: rgb(8 14 21 / 90%);
+
+    --scrollbar-thin-thumb: #218096;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #218096;
+    --scrollbar-auto-track: #050a10;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #238ea8;
+    --brand-experiment-600: #166375;
+}
+
+@shader background {
+    struct TraceResult {
+        hitDist: f32,
+        nearest: f32,
+    };
+
+    const COL_A: vec3f = vec3f(0.349, 0.929, 1.000);
+    const COL_B: vec3f = vec3f(1.000, 0.753, 0.608);
+    const YAW: f32 = 0.42;
+    const PITCH: f32 = 0.33;
+    const VIEW_OFFSET: vec2f = vec2f(-0.48, -0.29);
+    const MODEL_CENTER: vec3f = vec3f(0.0, 0.927, 0.0);
+    const ORBIT_RADIUS: f32 = 64.0;
+    const LIGHT_INK: vec3f = vec3f(3.04, 3.20, 3.008);
+
+    const BREATH_PERIOD: f32 = 3.8;
+    const BREATH_UP: f32 = 0.022;
+    const BREATH_SIDE: f32 = 0.011;
+    const BLINK_PERIOD: f32 = 4.6;
+    const BLINK_TIME: f32 = 0.17;
+
+    fn gaussian(x: f32) -> f32 {
+        return exp(-x * x);
+    }
+
+    fn hash11(x: f32) -> f32 {
+        return fract(sin(x * 12.9898) * 43758.5453);
+    }
+
+    fn breathing(t: f32) -> f32 {
+        let s = sin(6.28318530718 * t / BREATH_PERIOD);
+        return 0.5 + 0.5 * sin(1.1 * s);
+    }
+
+    fn blinkClosed(t: f32) -> f32 {
+        let idx = floor(t / BLINK_PERIOD);
+        let lt = t - idx * BLINK_PERIOD;
+        let h = hash11(idx + 3.7);
+        let start = 0.8 + 2.6 * h;
+        let x = (lt - start) / BLINK_TIME;
+        var b: f32 = 0.0;
+        if (x > 0.0 && x < 1.0) {
+            b = sin(3.14159265359 * x);
+        }
+        if (h > 0.72) {
+            let x2 = (lt - start - 1.55 * BLINK_TIME) / BLINK_TIME;
+            if (x2 > 0.0 && x2 < 1.0) {
+                b = max(b, sin(3.14159265359 * x2));
+            }
+        }
+        return smoothstep(0.0, 0.85, b);
+    }
+
+    fn lowerTint(x: f32) -> vec3f {
+        let pink = mix(COL_B, vec3f(1.0, 0.43, 0.69), 0.65);
+        let center = mix(COL_B, vec3f(1.0, 0.84, 0.74), 0.39);
+        let color = mix(COL_A, center, smoothstep(-0.92, 0.18, x));
+        return mix(color, pink, smoothstep(0.14, 1.05, x));
+    }
+
+    fn contourTint(x: f32) -> vec3f {
+        let across = smoothstep(-0.84, 0.75, x);
+        let mint = mix(COL_A, vec3f(0.09, 1.0, 0.88), 0.43);
+        let honey = mix(COL_B, vec3f(1.0, 0.99, 0.49), 0.62);
+        return mix(mint, honey, across);
+    }
+
+    fn contourEnergy(t: vec3f) -> f32 {
+        return smoothstep(0.0, 0.44, max(t.r, max(t.g, t.b)));
+    }
+
+    fn floorPlatform(point: vec2f, view: vec3f, pixel: f32) -> vec2f {
+        const spacing: f32 = 2.80;
+        const halfSize: f32 = 5.6;
+        let cell = point / spacing;
+        let gap = abs(fract(cell + 0.5) - 0.5);
+        let viewYSafe = max(abs(view.y), 0.0001) * select(-1.0, 1.0, view.y >= 0.0);
+        let slope = view.xz / viewYSafe;
+        let wp = pixel * sqrt(1.0 + slope * slope);
+        let edge = (abs(point) - halfSize) / max(wp, vec2f(0.0001));
+        let outside = max(edge.x, edge.y);
+        let surface = 1.0 - smoothstep(-0.65, 0.65, outside);
+        let outline = 1.0 - smoothstep(0.18, 1.18, abs(outside));
+        let fp = wp / spacing;
+        let lineVec = (1.0 - smoothstep(vec2f(0.12), vec2f(1.12), gap / max(fp, vec2f(0.0001)))) *
+                        (1.0 - smoothstep(vec2f(0.18), vec2f(0.48), fp));
+        return vec2f(surface, max(outline, surface * max(lineVec.x, lineVec.y))) - smoothstep(0.003, 0.032, view.y);
+    }
+
+    fn floorLight(origin: vec3f, view: vec3f, point: vec2f, gScale: vec3f) -> vec3f {
+        let radius = length(point * vec2f(1.0, 1.095) / max(gScale.xz, vec2f(0.0001)));
+        let gap = max(radius - 0.79, 0.0);
+        let contactShadow = smoothstep(0.63, 0.93, radius);
+        let grazing = smoothstep(0.001, 0.026, view.y);
+        let tint = lowerTint(point.x * 0.88);
+        let nearLight = mix(tint, vec3f(1.0), 0.20) * gaussian(gap / 0.36) * 0.29;
+        let spill = tint * gaussian(gap / 0.92) * 0.18;
+        var color = (nearLight + spill) * contactShadow * grazing;
+
+        if (view.y < 0.32) {
+            let inv = vec3f(0.68, 10.0, 0.74);
+            let delta = (origin - vec3f(0.0, 0.006, 0.0)) * inv;
+            let dir = view * inv;
+            let denom = max(dot(dir, dir), 0.00001);
+            let t = max(dot(delta, dir) / denom, 0.0);
+            let closest = delta - dir * t;
+            let bloom = exp(-dot(closest, closest)) * (1.0 - smoothstep(0.05, 0.32, view.y));
+            color += lowerTint((origin.x - view.x * t) * 0.88) * bloom * 0.23;
+        }
+        return color;
+    }
+
+    fn stageColor(origin: vec3f, view: vec3f, pixel: f32, gScale: vec3f) -> vec3f {
+        var ground: f32 = 0.0;
+        var grid: f32 = 0.0;
+        var glow = vec3f(0.0);
+        if (view.y > 0.001) {
+            let point = origin.xz - view.xz * (origin.y / view.y);
+            let platform = floorPlatform(point, view, pixel);
+            ground = platform.x;
+            grid = platform.y;
+            if (origin.y > 0.0 && ground > 0.0) {
+                glow = ground * floorLight(origin, view, point, gScale);
+            }
+        }
+        const darkSky: vec3f = vec3f(16.0, 17.0, 23.0) / 255.0;
+        const darkFloor: vec3f = vec3f(26.0, 27.0, 34.0) / 255.0;
+        let base = mix(darkSky, darkFloor, ground) + grid * vec3f(18.0, 20.0, 25.0) / 255.0;
+        return glow - log(max(1.0 - base, vec3f(0.0001)));
+    }
+
+    fn smoothMin(a: f32, b: f32, k: f32) -> f32 {
+        let h = max(k - abs(a - b), 0.0) / max(k, 0.0001);
+        return min(a, b) - 0.25 * k * h * h;
+    }
+
+    fn mound(p: vec3f) -> f32 {
+        let y = p.y - 0.69;
+        let cap = y / mix(1.29, 1.02, smoothstep(-0.3, 0.3, y));
+        let belt = (y + 0.35) / 0.24;
+        let xz = p.xz * vec2f(0.966, 1.095) / (1.0 + 0.036 * exp(-belt * belt));
+        return (length(vec3f(xz, cap)) - 1.0) * 0.86;
+    }
+
+    fn roundCone(pIn: vec3f, base: vec3f, tip: vec3f, wide: f32, narrow: f32) -> f32 {
+        let diff = tip - base;
+        let axisLength = max(length(diff), 0.0001);
+        let axis = diff / axisLength;
+        let p = pIn - base;
+        let h = dot(p, axis);
+        let r = length(p - axis * h);
+        let slope = (narrow - wide) / axisLength;
+        let denom = sqrt(max(1.0 - slope * slope, 0.0001));
+        let t = clamp(h + r * slope / denom, 0.0, axisLength);
+        return length(vec2f(h - t, r)) - (wide + slope * t);
+    }
+
+    fn ears(p: vec3f) -> f32 {
+        let q = vec3f(abs(p.x), p.y, (p.z - 0.25) * 1.65);
+        return roundCone(q, vec3f(0.515, 1.40, 0.0), vec3f(0.570, 1.777, 0.0), 0.270, 0.077) * 0.60;
+    }
+
+    fn modelField(qIn: vec3f, gScale: vec3f) -> f32 {
+        let q = qIn / max(gScale, vec3f(0.0001));
+        let cat = smoothMin(mound(q), ears(q), 0.091);
+        return -smoothMin(-cat, q.y, 0.147);
+    }
+
+    fn traceCat(origin: vec3f, ray: vec3f, pixel: f32, gScale: vec3f) -> TraceResult {
+        var res: TraceResult;
+        res.hitDist = -1.0;
+        res.nearest = 1.0;
+
+        let rel = origin - vec3f(0.0, 0.92, 0.08);
+        let b = dot(rel, ray);
+        let disc = b * b - dot(rel, rel) + 1.47 * 1.47;
+        if (disc <= 0.0) {
+            return res;
+        }
+        let span = sqrt(disc);
+        var t = max(0.0, -b - span);
+        let endT = -b + span;
+        if (t > endT) {
+            return res;
+        }
+
+        var nearest: f32 = 1.0;
+        let tol = clamp(pixel * 0.24, 0.00004, 0.00085);
+        var finished = false;
+
+        for (var i: i32 = 0; i < 112; i++) {
+            if (!finished) {
+                let d = modelField(origin + t * ray, gScale);
+                if (d < tol) {
+                    res.hitDist = t;
+                    res.nearest = nearest;
+                    finished = true;
+                } else {
+                    nearest = min(nearest, d);
+                    if (t >= endT) {
+                        finished = true;
+                    } else {
+                        t = min(endT, t + max(d * 0.91, 0.0020));
+                    }
+                }
+            }
+        }
+        res.nearest = nearest;
+        return res;
+    }
+
+    fn normalAt(q: vec3f, gScale: vec3f) -> vec3f {
+        const e: f32 = 0.0015;
+        let n = vec3f(1.0, -1.0, -1.0) * modelField(q + vec3f(e, -e, -e), gScale) +
+                vec3f(-1.0, -1.0, 1.0) * modelField(q + vec3f(-e, -e, e), gScale) +
+                vec3f(-1.0, 1.0, -1.0) * modelField(q + vec3f(-e, e, -e), gScale) +
+                vec3f(1.0, 1.0, 1.0) * modelField(q + vec3f(e, e, e), gScale);
+        let len = length(n);
+        if (len < 0.00001) {
+            return vec3f(0.0, 1.0, 0.0);
+        }
+        return n / len;
+    }
+
+    fn bowl(p: vec2f, radius: f32) -> f32 {
+        if (p.y > 0.0) {
+            return length(p - vec2f(sign(p.x) * radius, 0.0));
+        }
+        return abs(length(p) - radius);
+    }
+
+    fn shadeCat(qIn: vec3f, n: vec3f, facing: f32, pixel: f32, gScale: vec3f, gOpen: f32) -> vec3f {
+        let q = qIn / max(gScale, vec3f(0.0001));
+
+        let tint = lowerTint(q.x);
+        let low = exp(-pow(max(q.y, 0.0) / 0.246, 1.47));
+        var color = vec3f(0.0014, 0.0013, 0.0021);
+        color += tint * low * 1.92;
+        color += tint * gaussian((q.y - 0.26) / 0.36) * 0.058;
+
+        let earMask = smoothstep(0.025, 0.104, mound(q));
+        let earFront = smoothstep(0.13, 0.65, n.z);
+        let earTip = smoothstep(1.41, 1.77, q.y);
+        var innerEar = mix(vec3f(0.28, 0.42, 0.55), vec3f(1.0, 0.64, 0.83), 0.24 + 0.76 * earTip);
+        innerEar = mix(innerEar, mix(COL_A, COL_B, 0.62), 0.14);
+        color += innerEar * earMask * earFront * (0.44 + earTip * 0.83);
+
+        let faceFront = smoothstep(0.10, 0.34, q.z);
+        let eyeX = abs(q.x) - 0.402;
+        let eye = vec2f(eyeX, q.y - 1.342);
+        let eyeDist = length(eye * vec2f(0.92, 1.0 / max(gOpen, 0.12))) - 0.067;
+        let m = vec2f(q.x, q.y - 1.312);
+        let mouthDist = min(
+            bowl(m - vec2f(-0.044, 0.0), 0.044),
+            bowl(m - vec2f(0.044, 0.0), 0.044)
+        );
+        let aa = clamp(0.66 * pixel / max(facing, 0.25), 0.0015, 0.013);
+        let eyes = 1.0 - smoothstep(-aa, aa, eyeDist);
+        let mouth = 1.0 - smoothstep(0.010 - aa, 0.010 + aa, mouthDist);
+        color += LIGHT_INK * (eyes + 0.625 * mouth + 0.034375 * exp(-max(eyeDist, 0.0) / 0.020)) * faceFront;
+        return color;
+    }
+
+    fn projectPt(pIn: vec3f, right: vec3f, up: vec3f, view: vec3f, gScale: vec3f) -> vec3f {
+        let p = pIn * gScale - MODEL_CENTER;
+        return vec3f(dot(p, right), dot(p, up), dot(p, view));
+    }
+
+    fn whiskerCoverage(screen: vec2f, right: vec3f, up: vec3f, view: vec3f, pixel: f32, closestDepth: f32, gScale: vec3f) -> f32 {
+        var coverage: f32 = 0.0;
+        for (var s: i32 = 0; s < 2; s++) {
+            let side = f32(s) * 2.0 - 1.0;
+            for (var i: i32 = 0; i < 3; i++) {
+                let strand = f32(i) - 1.0;
+                let y = 1.135 + 0.033 * strand;
+                let a = projectPt(vec3f(side * 0.66, y, 0.67), right, up, view, gScale);
+                let b = projectPt(vec3f(side * 1.02, y + 0.027 + strand * 0.064, 0.62), right, up, view, gScale);
+                let c = projectPt(vec3f(side * (1.42 - 0.080 * strand * strand), y + 0.006 + strand * 0.146, 0.44), right, up, view, gScale);
+
+                let axis = c.xy - a.xy;
+                var t = clamp(dot(screen - a.xy, axis) / max(dot(axis, axis), 0.0001), 0.0, 1.0);
+                var point = mix(mix(a, b, t), mix(b, c, t), t);
+                let tangent = 2.0 * mix(b.xy - a.xy, c.xy - b.xy, t);
+                t = clamp(t + dot(screen - point.xy, tangent) / max(dot(tangent, tangent), 0.0001), 0.0, 1.0);
+                point = mix(mix(a, b, t), mix(b, c, t), t);
+
+                let gap = length(screen - point.xy);
+                let width = mix(0.0070, 0.0016, t);
+                let profile = 1.0 - smoothstep(max(width - pixel * 0.45, 0.0), width + pixel * 0.55, gap);
+                let visibility = smoothstep(-0.009, 0.030, point.z - closestDepth);
+                let fade = smoothstep(0.03, 0.26, t) * (1.0 - smoothstep(0.67, 1.0, t));
+                coverage = max(coverage, (profile * 0.66 + 0.07 * exp(-gap / 0.014)) * fade * visibility);
+            }
+        }
+        return coverage;
+    }
+
+    fn renderPass(
+        screen: vec2f,
+        right: vec3f,
+        up: vec3f,
+        view: vec3f,
+        pixel: f32,
+        gScale: vec3f,
+        gOpen: f32,
+        outGap: ptr<function, f32>
+    ) -> vec3f {
+        let origin = MODEL_CENTER + right * screen.x + up * screen.y + view * ORBIT_RADIUS;
+        let ray = -view;
+        let hit = traceCat(origin, ray, pixel, gScale);
+        var color = vec3f(0.0);
+        var depth: f32 = -100.0;
+
+        if (hit.hitDist >= 0.0) {
+            let q = origin + hit.hitDist * ray;
+            let n = normalAt(q, gScale);
+            let facing = max(dot(n, view), 0.0);
+            let earSurface = smoothstep(-0.012, 0.060, mound(q / max(gScale, vec3f(0.0001))));
+            let radius = mix(1.0, 0.30, earSurface);
+            *outGap = -radius * (1.0 - sqrt(max(1.0 - facing * facing, 0.0)));
+            depth = ORBIT_RADIUS - hit.hitDist;
+            color = shadeCat(q, n, facing, pixel, gScale, gOpen);
+        } else {
+            *outGap = hit.nearest * 1.16;
+            color = stageColor(origin, view, pixel, gScale);
+        }
+
+        let bounds = vec2f(1.66, 0.88 + 0.76 * abs(view.y)) * 1.04;
+        if (all(abs(screen) < bounds)) {
+            let w = whiskerCoverage(screen, right, up, view, pixel, depth, gScale);
+            color = -log(max(mix(exp(-color), exp(-LIGHT_INK), w), vec3f(0.0001)));
+        }
+        return color;
+    }
+
+    fn rimLight(p: vec2f, gap: f32, rim: vec3f) -> vec3f {
+        let violetSide = gaussian((p.x + 0.93) / 0.39);
+        let fringe = mix(lowerTint(p.x), vec3f(0.54, 0.23, 1.0), 0.32 + 0.53 * violetSide);
+        let foot = gaussian((p.y + 0.98) / 0.23);
+        let white = mix(vec3f(0.94, 0.98, 1.0), rim, 0.28);
+        var color = white * gaussian((gap + 0.003) / 0.0115) * (1.63 + foot) * contourEnergy(rim);
+        color += rim * gaussian((gap - 0.009) / 0.019) * 1.12;
+        color += fringe * gaussian((gap - 0.022) / 0.029) * 0.55;
+        color += fringe * exp(-abs(gap - 0.010) / 0.062) * (0.09 + 0.14 * foot);
+        return color;
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let pixel = max(3.65 / res.y, 5.90 / res.x);
+        let breath = breathing(iTime);
+        let gScale = vec3f(1.0 + BREATH_SIDE * breath, 1.0 + BREATH_UP * breath, 1.0 + BREATH_SIDE * breath);
+        let gOpen = 1.0 - blinkClosed(iTime);
+
+        let yaw = YAW;
+        let pitch = PITCH;
+        let sy = sin(yaw);
+        let cy = cos(yaw);
+        let sp = sin(pitch);
+        let cp = cos(pitch);
+
+        let view = vec3f(sy * cp, sp, cy * cp);
+        let right = vec3f(cy, 0.0, -sy);
+        let up = cross(view, right);
+
+        let screen = (fragCoord - 0.5 * res) * pixel + VIEW_OFFSET;
+
+        var gap: f32 = 0.0;
+        var color = renderPass(screen, right, up, view, pixel, gScale, gOpen, &gap);
+
+        if (abs(gap) < pixel * 1.35) {
+            var gDummy: f32 = 0.0;
+            let d = vec2f(pixel * 0.30, 0.0);
+            color += renderPass(screen + d.xy, right, up, view, pixel, gScale, gOpen, &gDummy);
+            color += renderPass(screen - d.xy, right, up, view, pixel, gScale, gOpen, &gDummy);
+            color += renderPass(screen + d.yx, right, up, view, pixel, gScale, gOpen, &gDummy);
+            color += renderPass(screen - d.yx, right, up, view, pixel, gScale, gOpen, &gDummy);
+            color *= 0.20;
+        }
+
+        let scene = 1.0 - exp(-color);
+        let glow = rimLight(screen, gap, contourTint(screen.x));
+        let outCol = 1.0 - (1.0 - scene) * exp(-glow);
+
+        return vec4f(clamp(outCol, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
