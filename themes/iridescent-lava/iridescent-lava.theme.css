@@ -1,0 +1,276 @@
+/**
+ * @name Iridescent Lava
+ * @description Iridescent liquid metaball shader with thin-film chrome reflections, refraction and ambient motion.
+ * @author Toxin.Zero
+ * @tags abstract, pastel
+ * @version 1.0.1
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(6 10 20 / 28%);
+    --bg-secondary: rgb(6 10 20 / 20%);
+    --bg-primary: rgb(4 7 15 / 15%);
+
+    --bg-elevated: rgb(10 15 28 / 96%);
+    --modal-background: rgb(7 11 21 / 98%);
+
+    --accent-color: #56b4ff;
+
+    --text-normal: #f2f7ff;
+    --text-muted: #a6b8d6;
+
+    --ui-border-color: rgb(86 180 255 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #080d1a;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(86 180 255 / 12%);
+    --background-modifier-active: rgb(86 180 255 / 19%);
+    --background-modifier-selected: rgb(86 180 255 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #a6b8d6;
+    --text-link: #7ce0ff;
+
+    --channels-default: #a6b8d6;
+    --channel-icon: #8399bd;
+
+    --interactive-normal: #d2e2f7;
+    --interactive-hover: #ffffff;
+    --interactive-active: #7ce0ff;
+    --interactive-muted: #586985;
+
+    --button-filled-brand-background: #2b7ec4;
+    --button-filled-brand-background-hover: #429be6;
+    --button-filled-brand-background-active: #1c588c;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #2b7ec4;
+    --control-primary-background-hover: #429be6;
+    --control-primary-background-active: #1c588c;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(8 13 24 / 90%);
+    --input-background: rgb(8 13 24 / 90%);
+
+    --scrollbar-thin-thumb: #2772b3;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #2772b3;
+    --scrollbar-auto-track: #050812;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #2b7ec4;
+    --brand-experiment-600: #1c588c;
+}
+
+@shader background {
+    const U_REACTIVITY: f32 = 0.12000;
+    const U_BASS_BOOST: f32 = 0.6000;
+    const U_SPEED: f32 = 0.1500;
+    const U_GLOW: f32 = 0.851000;
+    const U_COLOR_SHIFT: f32 = 10.1500;
+    const U_COMPLEXITY: f32 = 10.2500;
+    const U_TRANSPARENCY: f32 = 0.008000;
+
+    fn hash21(p: vec2f) -> f32 {
+        return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453123);
+    }
+
+    fn valueNoise2(p: vec2f) -> f32 {
+        let i = floor(p);
+        var f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+
+        let a = hash21(i + vec2f(0.0, 0.0));
+        let b = hash21(i + vec2f(1.0, 0.0));
+        let c = hash21(i + vec2f(0.0, 1.0));
+        let d = hash21(i + vec2f(1.0, 1.0));
+
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    fn sampleAudioScalar(x: f32, y: f32) -> f32 {
+        let uv = vec2f(clamp(x, 0.0, 1.0) * 64.0, clamp(y, 0.0, 1.0) * 16.0);
+        return valueNoise2(uv);
+    }
+
+    fn smin(a: f32, b: f32, k: f32) -> f32 {
+        let h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.0001), 0.0, 1.0);
+        return mix(b, a, h) - k * h * (1.0 - h);
+    }
+
+    fn palette(t: f32) -> vec3f {
+        let a = vec3f(0.56, 0.56, 0.62);
+        let b = vec3f(0.44, 0.42, 0.48);
+        let c = vec3f(1.0, 1.0, 1.0);
+        let d = vec3f(0.05, 0.33, 0.67);
+        return a + b * cos(6.28318 * (c * t + d));
+    }
+
+    fn envColor(dir: vec3f, t: f32, subBass: f32, high: f32, wave: f32) -> vec3f {
+        let yGrad = dir.y * 0.5 + 0.5;
+        let swirl = sin(dir.x * 4.5 + t * 0.9 + sin(dir.z * 3.0 - t * 0.6)) * 0.5 + 0.5;
+        let base = mix(vec3f(0.025, 0.035, 0.075), vec3f(0.09, 0.13, 0.22), yGrad);
+        let iridBand = palette(swirl * 0.65 + dir.y * 0.38 + U_COLOR_SHIFT + t * 0.07);
+
+        let l1Dir = normalize(vec3f(0.65, 0.72, -0.35));
+        let l2Dir = normalize(vec3f(-0.72, -0.25, -0.45));
+        let clubLight1 = pow(max(dot(dir, l1Dir), 0.0), 12.0);
+        let clubLight2 = pow(max(dot(dir, l2Dir), 0.0), 8.0);
+        let horizonWave = exp(-abs(dir.y + wave * 0.38) * 14.0) * (0.2 + subBass * 0.8 + high * 0.45);
+
+        var col = base + iridBand * (0.18 + 0.22 * swirl + 0.24 * subBass);
+        col += vec3f(0.88, 0.95, 1.0) * clubLight1 * (0.95 + high * 0.85);
+        col += palette(U_COLOR_SHIFT + 0.42) * clubLight2 * (0.65 + subBass * 0.9);
+        col += palette(U_COLOR_SHIFT + 0.18) * horizonWave * 0.6;
+        return col;
+    }
+
+    fn mapScene(p: vec3f, t: f32, subBass: f32, mid: f32, high: f32) -> f32 {
+        var d: f32 = 10.0;
+        let count = floor(clamp(U_COMPLEXITY, 0.5, 2.0) * 4.0 + 0.5);
+
+        for (var i: i32 = 0; i < 8; i++) {
+            let fi = f32(i);
+            if (fi < count) {
+                let phase = fi * 1.713;
+                let speedMod = 0.7 + 0.28 * sin(fi * 2.3);
+                let rise = sin(t * speedMod + phase) * 1.48;
+                let swayX = cos(t * 0.85 + phase * 1.3) * (0.88 + 0.18 * sin(fi));
+                let swayZ = sin(t * 0.72 + phase * 0.9) * 0.72;
+                let center = vec3f(swayX, rise, swayZ);
+                let radius = (0.33 + 0.14 * sin(fi * 3.1 + t * 0.6)) * (1.0 + subBass * 0.42);
+                let blob = length(p - center) - radius;
+                d = smin(d, blob, 0.62 + 0.24 * subBass);
+            }
+        }
+
+        let bottomPool = p.y + 2.08 - 0.11 * sin(p.x * 2.4 + t) * cos(p.z * 2.4 - t) - subBass * 0.2;
+        let topPool = -p.y + 2.12 - 0.09 * cos(p.x * 2.1 - t) * sin(p.z * 2.1 + t) - subBass * 0.14;
+        d = smin(d, bottomPool, 0.55);
+        d = smin(d, topPool, 0.55);
+
+        let ripple = sin(p.y * 4.5 - t * 2.5 + p.x * 2.6) * cos(p.z * 3.6 + t * 1.8);
+        d += ripple * (0.035 + 0.04 * mid + 0.025 * high);
+        return d;
+    }
+
+    fn calcNormal(p: vec3f, t: f32, subBass: f32, mid: f32, high: f32) -> vec3f {
+        let e = vec2f(0.0028, -0.0028);
+        let n = e.xyy * mapScene(p + e.xyy, t, subBass, mid, high) +
+                e.yyx * mapScene(p + e.yyx, t, subBass, mid, high) +
+                e.yxy * mapScene(p + e.yxy, t, subBass, mid, high) +
+                e.xxx * mapScene(p + e.xxx, t, subBass, mid, high);
+        let len = length(n);
+        if (len < 0.00001) {
+            return vec3f(0.0, 1.0, 0.0);
+        }
+        return n / len;
+    }
+
+    @fragment
+    fn main(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+
+        let uv = (pos.xy - 0.5 * res) / res.y * 1.5;
+        let t = iTime * U_SPEED;
+
+        let subBassRaw = sampleAudioScalar(0.02, 0.25) * 0.65 + sampleAudioScalar(0.06, 0.25) * 0.35;
+        let subBass = subBassRaw * U_BASS_BOOST * U_REACTIVITY;
+        let mid = sampleAudioScalar(0.36, 0.25) * U_REACTIVITY;
+        let high = sampleAudioScalar(0.78, 0.25) * U_REACTIVITY;
+        let wave = sampleAudioScalar(pos.x / res.x, 0.75) - 0.5;
+
+        let ro = vec3f(sin(t * 0.36) * 0.52, cos(t * 0.24) * 0.22, -4.15 + min(subBass * 0.32, 0.75));
+        let ta = vec3f(0.0, 0.0, 0.0);
+        let cw = normalize(ta - ro);
+        let cu = normalize(cross(vec3f(0.0, 1.0, 0.0), cw));
+        let cv = cross(cw, cu);
+        let rd = normalize(uv.x * cu + uv.y * cv + 1.55 * cw);
+
+        var tRay: f32 = 0.0;
+        var glowAcc: f32 = 0.0;
+        var hit = false;
+        var p = ro;
+        var stopped = false;
+
+        for (var i: i32 = 0; i < 64; i++) {
+            if (!stopped) {
+                p = ro + rd * tRay;
+                let d = mapScene(p, t, subBass, mid, high);
+                glowAcc += exp(-max(d, 0.0) * 4.2) * 0.02;
+                if (d < 0.0025) {
+                    hit = true;
+                    stopped = true;
+                } else {
+                    tRay += d * 0.75;
+                    if (tRay > 8.5) {
+                        stopped = true;
+                    }
+                }
+            }
+        }
+
+        let bgCol = envColor(rd, t, subBass, high, wave);
+        var col = bgCol;
+
+        if (hit) {
+            let n = calcNormal(p, t, subBass, mid, high);
+            let ndotv = max(dot(n, -rd), 0.0);
+            let fresnel = 0.06 + 0.94 * pow(max(1.0 - ndotv, 0.0001), 3.0);
+
+            let reflDir = reflect(rd, n);
+            let irid = palette(ndotv * 1.25 + p.y * 0.22 + t * 0.1 + U_COLOR_SHIFT + subBass * 0.22);
+            var reflCol = envColor(reflDir, t, subBass, high, wave) * mix(vec3f(1.0), irid * 1.35, 0.72);
+            let specDir = normalize(vec3f(0.4, 0.8, -0.5));
+            let spec = pow(max(dot(reflDir, specDir), 0.0), 24.0);
+            reflCol += vec3f(0.95, 0.98, 1.0) * spec * (1.2 + high * 1.4);
+
+            var refrDir = refract(rd, n, 1.0 / 1.34);
+            if (dot(refrDir, refrDir) < 0.001) {
+                refrDir = reflDir;
+            }
+
+            var interiorAccum = vec3f(0.0);
+            var opticalDepth: f32 = 0.0;
+            var pIn = p - n * 0.02;
+
+            for (var j: i32 = 0; j < 18; j++) {
+                pIn += refrDir * 0.11;
+                let dIn = mapScene(pIn, t, subBass, mid, high);
+                if (dIn < 0.0) {
+                    opticalDepth += 0.11;
+                    let internalWave = sin(pIn.y * 5.2 - t * 2.8 + pIn.x * 3.1 + wave * 6.0) * 0.5 + 0.5;
+                    let coreGlow = exp(-abs(dIn + 0.12) * 5.0);
+                    let causticHue = palette(pIn.y * 0.35 + internalWave * 0.4 + U_COLOR_SHIFT + t * 0.12);
+                    interiorAccum += causticHue * (0.04 + 0.09 * internalWave + 0.08 * coreGlow) * (1.0 + subBass * 0.65);
+                }
+            }
+
+            let absorption = exp(-opticalDepth * (1.25 - U_TRANSPARENCY * 0.95) * (1.15 - irid * 0.65));
+            let refractedBg = envColor(refrDir, t, subBass, high, wave);
+            let liquidTransmission = refractedBg * absorption + interiorAccum * (0.45 + 0.75 * U_TRANSPARENCY);
+
+            let reflWeight = mix(fresnel, fresnel * 0.6 + 0.35, 1.0 - U_TRANSPARENCY);
+            col = mix(liquidTransmission, reflCol, clamp(reflWeight, 0.0, 1.0));
+        }
+
+        let glowHue = palette(uv.y * 0.4 + t * 0.09 + U_COLOR_SHIFT + subBass * 0.15);
+        col += glowHue * glowAcc * U_GLOW * (0.85 + subBass * 0.95);
+
+        col = col / (vec3f(1.0) + col * 0.45);
+        col = pow(max(col, vec3f(0.0)), vec3f(0.4545));
+
+        return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
