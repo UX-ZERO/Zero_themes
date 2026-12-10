@@ -1,0 +1,221 @@
+/**
+ * @name Runes of Truchet
+ * @description Multi-scale Truchet tile patterns with rotating motion, layered distance fields and smooth RGB rainbow shifting.
+ * @author Toxin.Zero
+ * @tags abstract, psychedelic
+ * @version 1.0.1
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(10 18 14 / 30%);
+    --bg-secondary: rgb(10 18 14 / 22%);
+    --bg-primary: rgb(8 14 11 / 16%);
+
+    --bg-elevated: rgb(14 24 19 / 96%);
+    --modal-background: rgb(11 19 15 / 98%);
+
+    --accent-color: #74d96b;
+
+    --text-normal: #effaf0;
+    --text-muted: #b6d1bc;
+
+    --ui-border-color: rgb(116 217 107 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #0d1a13;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(116 217 107 / 12%);
+    --background-modifier-active: rgb(116 217 107 / 19%);
+    --background-modifier-selected: rgb(116 217 107 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #b6d1bc;
+    --text-link: #97f08e;
+
+    --channels-default: #b6d1bc;
+    --channel-icon: #83ab8d;
+
+    --interactive-normal: #d7ebd9;
+    --interactive-hover: #ffffff;
+    --interactive-active: #97f08e;
+    --interactive-muted: #55735d;
+
+    --button-filled-brand-background: #2e8538;
+    --button-filled-brand-background-hover: #3ba347;
+    --button-filled-brand-background-active: #1f5e27;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #2e8538;
+    --control-primary-background-hover: #3ba347;
+    --control-primary-background-active: #1f5e27;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(12 22 17 / 90%);
+    --input-background: rgb(12 22 17 / 90%);
+
+    --scrollbar-thin-thumb: #2b7a35;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #2b7a35;
+    --scrollbar-auto-track: #080f0b;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #2e8538;
+    --brand-experiment-600: #1f5e27;
+}
+
+@shader background {
+    fn hash22Runes(p: vec2f) -> vec2f {
+        let n = sin(dot(p, vec2f(57.0, 27.0)));
+        return fract(vec2f(262144.0, 32768.0) * n);
+    }
+
+    fn rot2Runes(a: f32) -> mat2x2<f32> {
+        let c = cos(a);
+        let s = sin(a);
+        return mat2x2<f32>(
+            vec2f(c, s),
+            vec2f(-s, c)
+        );
+    }
+
+    fn rainbowShift(c: vec3f, phase: f32) -> vec3f {
+        let wave = 0.5 + 0.5 * cos(phase + vec3f(0.0, 2.0943951, 4.1887902));
+        let lum = dot(c, vec3f(0.299, 0.587, 0.114));
+        let tinted = mix(vec3f(lum), c * (0.65 + 0.7 * wave), 0.72);
+        return mix(tinted, tinted * wave * 1.35, 0.45);
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let uv = (fragCoord - res * 0.5) / res.y;
+
+        // Pulled back from 5.0 to 8.0 so a wider multi-tile field is visible
+        var oP = uv * 8.0;
+        oP = rot2Runes(sin(iTime / 8.0) * 3.14159 / 8.0) * oP;
+        oP -= vec2f(cos(iTime / 8.0) * 0.0, -iTime);
+
+        var d = vec4f(1e5);
+        var d2 = vec4f(1e5);
+
+        const rndTh0 = vec2f(0.5, 0.35);
+        const rndTh1 = vec2f(0.5, 0.7);
+        const rndTh2 = vec2f(0.5, 1.0);
+
+        var dim: f32 = 1.0;
+
+        for (var k: i32 = 0; k < 3; k++) {
+            let ip = floor(oP * dim);
+            let thX = select(select(rndTh2.x, rndTh1.x, k == 1), rndTh0.x, k == 0);
+            let thY = select(select(rndTh2.y, rndTh1.y, k == 1), rndTh0.y, k == 0);
+
+            for (var j: i32 = -1; j <= 1; j++) {
+                for (var i: i32 = -1; i <= 1; i++) {
+                    let offset = vec2f(f32(i), f32(j));
+                    let rndIJ = hash22Runes(ip + offset);
+                    let rndIJ2 = hash22Runes(floor((ip + offset) / 2.0));
+                    let rndIJ4 = hash22Runes(floor((ip + offset) / 4.0));
+
+                    var skipCell = false;
+                    if (k == 1 && rndIJ2.y < rndTh0.y) {
+                        skipCell = true;
+                    }
+                    if (k == 2 && (rndIJ2.y < rndTh1.y || rndIJ4.y < rndTh0.y)) {
+                        skipCell = true;
+                    }
+
+                    if (!skipCell && rndIJ.y < thY) {
+                        var p = oP - (ip + vec2f(0.5) + offset) / dim;
+                        let square = max(abs(p.x), abs(p.y)) - 0.5 / dim;
+
+                        if (rndIJ.x < thX) {
+                            p = vec2f(p.y, p.x);
+                        }
+                        if (fract(rndIJ.x * 57.543 + 0.37) < thX) {
+                            p = vec2f(-p.x, p.y);
+                        }
+
+                        let p2 = abs(vec2f(p.y - p.x, p.x + p.y) * 0.7071) - vec2f(0.5, 0.5) * 0.7071 / dim;
+                        let c3 = length(p2) - 0.5 / 3.0 / dim;
+
+                        let cArc1 = abs(length(p - vec2f(-0.5, 0.5) / dim) - 0.5 / dim) - 0.5 / 3.0 / dim;
+                        var cArc2: f32 = 0.0;
+                        if (fract(rndIJ.x * 157.763 + 0.49) > 0.35) {
+                            cArc2 = abs(length(p - vec2f(0.5, -0.5) / dim) - 0.5 / dim) - 0.5 / 3.0 / dim;
+                        } else {
+                            let dMid1 = length(p - vec2f(0.5, 0.0) / dim) - 0.5 / 3.0 / dim;
+                            let dMid2 = length(p - vec2f(0.0, -0.5) / dim) - 0.5 / 3.0 / dim;
+                            cArc2 = min(dMid1, dMid2);
+                        }
+
+                        let truchet = min(cArc1, cArc2);
+                        let cTile1 = min(c3, max(square, truchet));
+
+                        if (k == 0) {
+                            d.x = min(d.x, cTile1);
+                        } else if (k == 1) {
+                            d.y = min(d.y, cTile1);
+                        } else {
+                            d.z = min(d.z, cTile1);
+                        }
+
+                        let pAbs = abs(p) - 0.5 / dim;
+                        let l = length(pAbs);
+                        let cTile2 = min(l - 1.0 / 3.0 / dim, square);
+
+                        if (k == 0) {
+                            d2.x = min(d2.x, cTile2);
+                        } else if (k == 1) {
+                            d2.y = min(d2.y, cTile2);
+                        } else {
+                            d2.z = min(d2.z, cTile2);
+                        }
+                    }
+                }
+            }
+
+            dim *= 2.0;
+        }
+
+        var col = vec3f(0.25);
+        let fo = 5.0 / res.y;
+
+        var dx = max(d2.x, -d.x);
+        dx = min(max(dx, -d2.y), d.y);
+        dx = max(min(dx, d2.z), -d.z);
+
+        let pat = clamp(-sin(dx * 6.283 * 20.0), 0.0, 1.0);
+        let pat2 = clamp(sin(dx * 6.283 * 16.0) + 0.9, 0.0, 1.0) * 0.3 + 0.7;
+        let sh = clamp(0.75 + dx * 2.0, 0.0, 1.0);
+
+        col *= vec3f(pat);
+
+        let dShaped = -(dx + 0.03);
+        col = mix(col, vec3f(0.0), vec3f(1.0 - smoothstep(0.0, fo * 5.0, dShaped)));
+        col = mix(col, vec3f(0.0), vec3f(1.0 - smoothstep(0.0, fo, dShaped)));
+        col = mix(col, vec3f(0.8, 1.2, 0.6), vec3f(1.0 - smoothstep(0.0, fo * 2.0, dShaped + 0.02)));
+        col = mix(col, vec3f(0.0), vec3f(1.0 - smoothstep(0.0, fo * 2.0, dShaped + 0.03)));
+        col = mix(col, vec3f(0.7, 1.4, 0.4) * vec3f(pat2), vec3f(1.0 - smoothstep(0.0, fo * 2.0, dShaped + 0.05)));
+
+        col *= vec3f(sh);
+        col *= vec3f(max(1.15 - length(uv) * 0.4, 0.0));
+
+        // Continuous RGB rainbow cycle over time + spatial sweep across the runes
+        let rainbowPhase = iTime * 0.45 + uv.x * 1.35 + uv.y * 0.95;
+        col = rainbowShift(col, rainbowPhase);
+
+        return vec4f(sqrt(max(col, vec3f(0.0))), 1.0);
+    }
+}
