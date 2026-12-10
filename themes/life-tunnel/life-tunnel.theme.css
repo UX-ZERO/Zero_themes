@@ -1,0 +1,150 @@
+/**
+ * @name Life Tunnel
+ * @description Dual-scale 4D gyroid tunnel with water reflection, pulsing wisp core and time-shifting neon colors.
+ * @author Toxin.Zero
+ * @tags abstract, see-through, psychedelic
+ * @version 1.0.2
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(10 10 18 / 14%);
+    --bg-secondary: rgb(10 10 18 / 10%);
+    --bg-primary: rgb(7 7 14 / 6%);
+
+    --bg-elevated: rgb(16 14 28 / 88%);
+    --modal-background: rgb(12 10 22 / 92%);
+
+    --accent-color: #ff4fd8;
+
+    --text-normal: #f6f2ff;
+    --text-muted: #c2b8de;
+
+    --ui-border-color: rgb(255 79 216 / 26%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: rgb(19 15 36 / 14%);
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(255 79 216 / 13%);
+    --background-modifier-active: rgb(255 79 216 / 20%);
+    --background-modifier-selected: rgb(255 79 216 / 26%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #c2b8de;
+    --text-link: #5cf2ff;
+
+    --channels-default: #c2b8de;
+    --channel-icon: #9788bd;
+
+    --interactive-normal: #dfd8f2;
+    --interactive-hover: #ffffff;
+    --interactive-active: #5cf2ff;
+    --interactive-muted: #655b82;
+
+    --button-filled-brand-background: #9e2494;
+    --button-filled-brand-background-hover: #bd2eb2;
+    --button-filled-brand-background-active: #6e1667;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #9e2494;
+    --control-primary-background-hover: #bd2eb2;
+    --control-primary-background-active: #6e1667;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(15 13 28 / 75%);
+    --input-background: rgb(15 13 28 / 75%);
+
+    --scrollbar-thin-thumb: #9e2494;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #9e2494;
+    --scrollbar-auto-track: rgb(8 7 16 / 25%);
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #9e2494;
+    --brand-experiment-600: #6e1667;
+}
+
+@shader background {
+    fn gyroidField(pIn: vec4f, s: f32) -> f32 {
+        let p = pIn * s;
+        let trigProd = sin(p) * cos(p.zxwy);
+        let d = dot(trigProd, vec4f(1.0)) - 1.0;
+        return abs(d) / s;
+    }
+
+    fn neonPalette(t: f32) -> vec3f {
+        let phase = t * vec3f(0.45, 0.72, 1.08) + vec3f(0.0, 2.0943951, 4.1887902);
+        let wave = 0.5 + 0.5 * cos(phase);
+        // Punchy high-saturation neon bias (magenta / cyan / electric lime-violet)
+        return mix(vec3f(0.18, 0.05, 0.35), vec3f(1.35, 1.25, 1.45), pow(wave, vec3f(0.75)));
+    }
+
+    fn softTanhVec3(v: vec3f) -> vec3f {
+        // Numerically stable tanh for WGSL without needing built-in vector tanh
+        let ePos = exp(clamp(v, vec3f(-10.0), vec3f(10.0)));
+        let eNeg = exp(clamp(-v, vec3f(-10.0), vec3f(10.0)));
+        return (ePos - eNeg) / max(ePos + eNeg, vec3f(0.00001));
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        var z: f32 = 0.0;
+        var d: f32 = 0.0;
+        var o = vec3f(0.0);
+        var q = vec4f(0.0);
+        let uConst = vec4f(2.0, 1.0, 0.0, 3.0);
+
+        for (var i: f32 = 1.0; i < 79.0; i += 1.0) {
+            let rayDir = normalize(vec3f(fragCoord - 0.5 * res, res.y));
+            q = vec4f(rayDir * z, 0.2);
+            q.z += iTime / 30.0;
+
+            let s = q.y + 0.1;
+            q.y = abs(s);
+
+            var p = q;
+            p.y -= 0.11;
+
+            let twistAngle = 11.0 * uConst.zywz - vec4f(2.0 * p.z);
+            let rotMat = mat2x2<f32>(
+                vec2f(cos(twistAngle.x), cos(twistAngle.y)),
+                vec2f(cos(twistAngle.z), cos(twistAngle.w))
+            );
+            let twistedXy = rotMat * p.xy;
+            p = vec4f(twistedXy.x, twistedXy.y, p.z, p.w);
+            p.y -= 0.2;
+
+            d = abs(gyroidField(p, 8.0) - gyroidField(p, 24.0)) / 4.0;
+
+            let baseGlow = vec4f(1.0) + cos(0.7 * uConst + vec4f(5.0 * q.z));
+            let neonShift = neonPalette(iTime + q.z * 1.6 + s * 2.5);
+            let stepColor = baseGlow.xyz * baseGlow.w * neonShift;
+
+            let mirrorGain = select(0.1, 1.0, s > 0.0);
+            let denom = max(select(d * d * d, d, s > 0.0), 0.0005);
+            o += mirrorGain * stepColor / denom;
+
+            z += d + 0.0005;
+        }
+
+        let wispPulse = 1.4 + sin(iTime) * sin(1.7 * iTime) * sin(2.3 * iTime);
+        let wispNeon = neonPalette(iTime * 1.35 + 1.2);
+        let xyLen = max(length(q.xy), 0.001);
+        let wispGlow = (wispPulse * 1000.0 * wispNeon) / xyLen;
+
+        let mapped = softTanhVec3((o + wispGlow) / 100000.0);
+        return vec4f(clamp(mapped, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
