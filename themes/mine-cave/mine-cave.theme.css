@@ -1,0 +1,359 @@
+/**
+ * @name Mine Cave
+ * @description Voxelized mine tunnel with sinusoidal camera path, brick mortar bump mapping, voxel shadows, voxel ambient occlusion and atmospheric depth fog.
+ * @author Toxin.Zero
+ * @tags games, retro
+ * @version 1.1.1
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(12 10 18 / 28%);
+    --bg-secondary: rgb(12 10 18 / 20%);
+    --bg-primary: rgb(9 7 14 / 15%);
+
+    --bg-elevated: rgb(20 16 28 / 96%);
+    --modal-background: rgb(14 11 21 / 98%);
+
+    --accent-color: #6ea8ff;
+
+    --text-normal: #f3f6fc;
+    --text-muted: #b6bfd4;
+
+    --ui-border-color: rgb(110 168 255 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #100d18;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(110 168 255 / 12%);
+    --background-modifier-active: rgb(110 168 255 / 19%);
+    --background-modifier-selected: rgb(110 168 255 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #b6bfd4;
+    --text-link: #8ec0ff;
+
+    --channels-default: #b6bfd4;
+    --channel-icon: #8d9ab8;
+
+    --interactive-normal: #d5def0;
+    --interactive-hover: #ffffff;
+    --interactive-active: #8ec0ff;
+    --interactive-muted: #606b82;
+
+    --button-filled-brand-background: #3668b8;
+    --button-filled-brand-background-hover: #497fd6;
+    --button-filled-brand-background-active: #244882;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #3668b8;
+    --control-primary-background-hover: #497fd6;
+    --control-primary-background-active: #244882;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(15 12 22 / 90%);
+    --input-background: rgb(15 12 22 / 90%);
+
+    --scrollbar-thin-thumb: #315ea8;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #315ea8;
+    --scrollbar-auto-track: #09080f;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #3668b8;
+    --brand-experiment-600: #244882;
+}
+
+@shader background {
+    struct VoxelHit {
+        vPos: vec3f,
+        mask: vec3f,
+    };
+
+    const FAR_DIST: f32 = 20.0;
+    const PI_VAL: f32 = 3.14159265;
+    const W2H: f32 = 2.0;
+    const MORT_W: f32 = 0.05;
+
+    fn rot2(a: f32) -> mat2x2<f32> {
+        let v = sin(vec2f(1.570796, 0.0) + a);
+        return mat2x2<f32>(
+            vec2f(v.x, -v.y),
+            vec2f(v.y, v.x)
+        );
+    }
+
+    fn cavePath(z: f32) -> vec2f {
+        let a = sin(z * 0.11);
+        let b = cos(z * 0.14);
+        return vec2f(a * 4.0 - b * 1.5, b * 1.7 + a * 1.5);
+    }
+
+    fn mapCave(pIn: vec3f) -> f32 {
+        let p = vec3f(pIn.xy - cavePath(pIn.z), pIn.z);
+        let n = 5.0 - length(p.xy * vec2f(1.0, 0.8));
+        return min(p.y + 3.0, n);
+    }
+
+    fn nextVoxelMask(side: vec3f) -> vec3f {
+        if (side.x <= side.y && side.x <= side.z) {
+            return vec3f(1.0, 0.0, 0.0);
+        }
+        if (side.y <= side.z) {
+            return vec3f(0.0, 1.0, 0.0);
+        }
+        return vec3f(0.0, 0.0, 1.0);
+    }
+
+    fn hash22Cave(p: vec2f) -> f32 {
+        return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
+    }
+
+    fn noise2DCave(p: vec2f) -> f32 {
+        let i = floor(p);
+        var f = p - i;
+        f = f * f * (3.0 - 2.0 * f);
+        let a = hash22Cave(i);
+        let b = hash22Cave(i + vec2f(1.0, 0.0));
+        let c = hash22Cave(i + vec2f(0.0, 1.0));
+        let d = hash22Cave(i + vec2f(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+
+    fn tex3DCave(p: vec3f, nIn: vec3f) -> vec3f {
+        var nw = max(abs(nIn), vec3f(0.001));
+        nw /= (nw.x + nw.y + nw.z);
+
+        let nYz = noise2DCave(p.yz * 2.5) * 0.65 + noise2DCave(p.yz * 7.0) * 0.35;
+        let nZx = noise2DCave(p.zx * 2.5) * 0.65 + noise2DCave(p.zx * 7.0) * 0.35;
+        let nXy = noise2DCave(p.xy * 2.5) * 0.65 + noise2DCave(p.xy * 7.0) * 0.35;
+
+        let tYz = vec3f(0.95, 0.82, 0.72) * (0.65 + 0.55 * nYz);
+        let tZx = vec3f(0.98, 0.88, 0.78) * (0.65 + 0.55 * nZx);
+        let tXy = vec3f(0.92, 0.80, 0.70) * (0.65 + 0.55 * nXy);
+
+        let blended = tYz * nw.x + tZx * nw.y + tXy * nw.z;
+        return blended * blended * 1.45;
+    }
+
+    fn brickMorter(pIn: vec2f) -> f32 {
+        var p = pIn;
+        p = vec2f(p.x - step(1.0, p.y) * 0.5, p.y);
+        let f = fract(p + vec2f(0.0, 0.5)) - vec2f(0.5);
+        p = abs(f) * 2.0;
+        return smoothstep(0.0, MORT_W, p.x) * smoothstep(0.0, MORT_W * W2H, p.y);
+    }
+
+    fn brickPattern(pIn: vec2f) -> f32 {
+        let f = fract(pIn * vec2f(0.5 / W2H, 0.5)) - vec2f(0.5);
+        let p = (f + vec2f(0.5)) * 2.0;
+        return brickMorter(p);
+    }
+
+    fn bumpSurf3D(pIn: vec3f, nIn: vec3f) -> f32 {
+        var p = pIn;
+        let n = abs(nIn);
+        if (n.x > 0.5) {
+            p = vec3f(p.zy, p.z);
+        } else if (n.y > 0.5) {
+            p = vec3f(p.xz, p.z);
+        }
+        return brickPattern(p.xy);
+    }
+
+    fn doBumpMap(p: vec3f, nor: vec3f, bumpFactor: f32) -> vec3f {
+        const e: f32 = 0.001;
+        let refVal = bumpSurf3D(p, nor);
+        let grad = vec3f(
+            bumpSurf3D(p - vec3f(e, 0.0, 0.0), nor) - refVal,
+            bumpSurf3D(p - vec3f(0.0, e, 0.0), nor) - refVal,
+            bumpSurf3D(p - vec3f(0.0, 0.0, e), nor) - refVal
+        ) / e;
+        let proj = grad - nor * dot(nor, grad);
+        let outN = nor + proj * bumpFactor;
+        let len = length(outN);
+        if (len < 0.00001) {
+            return nor;
+        }
+        return outN / len;
+    }
+
+    fn voxelTrace(ro: vec3f, rdIn: vec3f) -> VoxelHit {
+        var res: VoxelHit;
+        var p = floor(ro) + vec3f(0.5);
+
+        let safeRd = vec3f(
+            select(rdIn.x, 0.0001, abs(rdIn.x) < 0.0001),
+            select(rdIn.y, 0.0001, abs(rdIn.y) < 0.0001),
+            select(rdIn.z, 0.0001, abs(rdIn.z) < 0.0001)
+        );
+
+        let dRd = vec3f(1.0) / abs(safeRd);
+        let stepSign = sign(safeRd);
+        var side = dRd * (stepSign * (p - ro) + vec3f(0.5));
+        var mask = vec3f(0.0);
+        var hit = false;
+
+        for (var i: i32 = 0; i < 64; i++) {
+            if (!hit) {
+                if (mapCave(p) < 0.0) {
+                    hit = true;
+                } else {
+                    mask = nextVoxelMask(side);
+                    side += mask * dRd;
+                    p += mask * stepSign;
+                }
+            }
+        }
+
+        res.vPos = p;
+        res.mask = mask;
+        return res;
+    }
+
+    fn voxShadow(ro: vec3f, rdIn: vec3f, endDist: f32) -> f32 {
+        var p = floor(ro) + vec3f(0.5);
+
+        let safeRd = vec3f(
+            select(rdIn.x, 0.0001, abs(rdIn.x) < 0.0001),
+            select(rdIn.y, 0.0001, abs(rdIn.y) < 0.0001),
+            select(rdIn.z, 0.0001, abs(rdIn.z) < 0.0001)
+        );
+
+        let dRd = vec3f(1.0) / abs(safeRd);
+        let stepSign = sign(safeRd);
+        var side = dRd * (stepSign * (p - ro) + vec3f(0.5));
+        var mask = vec3f(0.0);
+        var d: f32 = 1.0;
+        var stopped = false;
+
+        for (var i: i32 = 0; i < 16; i++) {
+            if (!stopped) {
+                d = mapCave(p);
+                if (d < 0.0 || length(p - ro) > endDist) {
+                    stopped = true;
+                } else {
+                    mask = nextVoxelMask(side);
+                    side += mask * dRd;
+                    p += mask * stepSign;
+                }
+            }
+        }
+
+        return step(0.0, d) * 0.65 + 0.35;
+    }
+
+    fn voxelAO(p: vec3f, d1: vec3f, d2: vec3f) -> vec4f {
+        let sideRaw = vec4f(
+            mapCave(p + d1),
+            mapCave(p + d2),
+            mapCave(p - d1),
+            mapCave(p - d2)
+        );
+        let cornerRaw = vec4f(
+            mapCave(p + d1 + d2),
+            mapCave(p - d1 + d2),
+            mapCave(p - d1 - d2),
+            mapCave(p + d1 - d2)
+        );
+
+        let side = step(sideRaw, vec4f(0.0));
+        let corner = step(cornerRaw, vec4f(0.0));
+        let sideShift = side.yzwx;
+
+        return vec4f(1.0) - (side + sideShift + max(corner, side * sideShift)) / 3.0;
+    }
+
+    fn calcVoxAO(vp: vec3f, sp: vec3f, rd: vec3f, mask: vec3f) -> f32 {
+        let vAO = voxelAO(vp - sign(rd) * mask, mask.zxy, mask.yzx);
+        let fSp = fract(sp);
+        let uvAo = fSp.yz * mask.x + fSp.zx * mask.y + fSp.xy * mask.z;
+        let row0 = mix(vAO.z, vAO.w, uvAo.x);
+        let row1 = mix(vAO.y, vAO.x, uvAo.x);
+        return mix(row0, row1, uvAo.y) * 0.55 + 0.45;
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let uv = (fragCoord - res * 0.5) / res.y;
+
+        var camPos = vec3f(0.0, 0.5, iTime * 8.0);
+        var lookAt = camPos + vec3f(0.0, 0.0, 0.25);
+        var lightPos = camPos + vec3f(0.0, 2.5, 8.0);
+
+        lookAt = vec3f(lookAt.xy + cavePath(lookAt.z), lookAt.z);
+        camPos = vec3f(camPos.xy + cavePath(camPos.z), camPos.z);
+        lightPos = vec3f(lightPos.xy + cavePath(lightPos.z), lightPos.z);
+
+        let fov = PI_VAL * 0.5;
+        let forward = normalize(lookAt - camPos);
+        let rightCross = vec3f(forward.z, 0.0, -forward.x);
+        let rightLen = length(rightCross);
+        let right = select(rightCross / max(rightLen, 0.0001), vec3f(1.0, 0.0, 0.0), rightLen < 0.0001);
+        let up = cross(forward, right);
+
+        var rd = normalize(forward + fov * uv.x * right + fov * uv.y * up);
+        let rdSwivel = rot2(cavePath(lookAt.z).x / 24.0) * rd.xy;
+        rd = normalize(vec3f(rdSwivel, rd.z));
+
+        let vHit = voxelTrace(camPos, rd);
+        let vPos = vHit.vPos;
+        let mask = vHit.mask;
+
+        let safeDir = vec3f(
+            select(rd.x, 0.0001, abs(rd.x) < 0.0001),
+            select(rd.y, 0.0001, abs(rd.y) < 0.0001),
+            select(rd.z, 0.0001, abs(rd.z) < 0.0001)
+        );
+
+        let tCube = (vPos - camPos - vec3f(0.5) * sign(safeDir)) / safeDir;
+        let t = min(max(max(tCube.x, tCube.y), tCube.z), FAR_DIST);
+
+        var sceneCol = vec3f(0.0);
+
+        if (t < FAR_DIST) {
+            let sp = camPos + rd * t;
+            let snRaw = -(mask * sign(safeDir));
+            let snLen = length(snRaw);
+            let snNoBump = select(snRaw / max(snLen, 0.0001), vec3f(0.0, 1.0, 0.0), snLen < 0.0001);
+
+            const tSize0: f32 = 0.25;
+            let sn = doBumpMap(sp, snNoBump, 0.22);
+
+            let ao = calcVoxAO(vPos, sp, rd, mask);
+
+            let ldVec = lightPos - sp;
+            let lDist = max(length(ldVec), 0.001);
+            let ld = ldVec / lDist;
+
+            let atten = 1.65 / (1.0 + lDist * 0.045 + lDist * lDist * 0.015);
+            const ambience: f32 = 0.45;
+            let diff = max(dot(sn, ld), 0.0) * 1.25;
+            let spec = pow(max(dot(reflect(-ld, sn), -rd), 0.0), 24.0);
+
+            var texCol = vec3f(1.15, 0.72, 0.52) + select(vec3f(0.0), vec3f(0.1, 0.45, 0.75), abs(snNoBump.y) < 0.5);
+            texCol *= tex3DCave(sp * tSize0, sn);
+
+            let shading = voxShadow(sp + snNoBump * 0.01, ld, lDist);
+            sceneCol = texCol * vec3f(diff + ambience) + vec3f(0.8, 0.95, 1.0) * vec3f(spec * 1.2);
+            sceneCol *= atten * shading * ao;
+        }
+
+        let fogFactor = smoothstep(0.0, 0.95, t / FAR_DIST);
+        sceneCol = mix(sceneCol, vec3f(0.14, 0.24, 0.46), vec3f(fogFactor));
+
+        return vec4f(sqrt(clamp(sceneCol, vec3f(0.0), vec3f(1.0))), 1.0);
+    }
+}
