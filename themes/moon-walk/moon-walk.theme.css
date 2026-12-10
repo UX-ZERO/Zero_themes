@@ -1,0 +1,406 @@
+/**
+ * @name Moon Walk
+ * @description Procedural lunar terrain with multi-octave craters, distant ringed/banded planet, dual suns, atmospheric horizon dust and Fresnel sky reflections.
+ * @author Toxin.Zero
+ * @tags space
+ * @version 1.5.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(10 13 20 / 28%);
+    --bg-secondary: rgb(10 13 20 / 20%);
+    --bg-primary: rgb(8 10 16 / 15%);
+
+    --bg-elevated: rgb(16 20 30 / 96%);
+    --modal-background: rgb(12 15 24 / 98%);
+
+    --accent-color: #79b8ff;
+
+    --text-normal: #f3f7ff;
+    --text-muted: #b5c2d9;
+
+    --ui-border-color: rgb(121 184 255 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #0d111c;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(121 184 255 / 12%);
+    --background-modifier-active: rgb(121 184 255 / 19%);
+    --background-modifier-selected: rgb(121 184 255 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #b5c2d9;
+    --text-link: #99ceff;
+
+    --channels-default: #b5c2d9;
+    --channel-icon: #8d9cb8;
+
+    --interactive-normal: #d6e2f5;
+    --interactive-hover: #ffffff;
+    --interactive-active: #99ceff;
+    --interactive-muted: #5c6880;
+
+    --button-filled-brand-background: #356fa8;
+    --button-filled-brand-background-hover: #4989c7;
+    --button-filled-brand-background-active: #234c75;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #356fa8;
+    --control-primary-background-hover: #4989c7;
+    --control-primary-background-active: #234c75;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(12 15 23 / 90%);
+    --input-background: rgb(12 15 23 / 90%);
+
+    --scrollbar-thin-thumb: #2f6499;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #2f6499;
+    --scrollbar-auto-track: #080a10;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #356fa8;
+    --brand-experiment-600: #234c75;
+}
+
+@shader background {
+    struct ModCell {
+        pos: vec2f,
+        cell: vec2f,
+    };
+
+    const PI_VAL: f32 = 3.141592654;
+    const TAU_VAL: f32 = 6.283185308;
+    const TOLERANCE_VAL: f32 = 0.00001;
+    const MAX_ITER_VAL: i32 = 65;
+    const MIN_DIST_VAL: f32 = 0.01;
+    const MAX_DIST_VAL: f32 = 9.0;
+    const CELL_WIDTH: f32 = 1.0;
+
+    const SKY_COL1 = vec3f(0.35, 0.45, 0.6);
+    const SKY_COL2 = vec3f(0.4, 0.7, 1.0);
+    const SUN_COL1 = vec3f(1.0, 0.6, 0.4);
+    const SUN_COL2 = vec3f(1.0, 0.9, 0.7);
+    const SMALL_SUN_COL1 = vec3f(1.0, 0.5, 0.25) * 0.5;
+    const SMALL_SUN_COL2 = vec3f(1.0, 0.5, 0.25) * 0.5;
+    const PLANET_SPHERE = vec4f(80.0, -20.0, 100.0, 50.0) * 1000.0;
+
+    fn getSkyCol3() -> vec3f {
+        return pow(SKY_COL1, vec3f(0.25));
+    }
+
+    fn getMountainColor() -> vec3f {
+        return sqrt(vec3f(0.95, 0.65, 0.45));
+    }
+
+    fn rot2d(pIn: vec2f, a: f32) -> vec2f {
+        let c = cos(a);
+        let s = sin(a);
+        return vec2f(pIn.x * c + pIn.y * s, -pIn.x * s + pIn.y * c);
+    }
+
+    fn mod2Grid(pIn: vec2f, size: vec2f) -> ModCell {
+        var res: ModCell;
+        let halfSize = size * 0.5;
+        let c = floor((pIn + halfSize) / size);
+        let wrapped = pIn + halfSize - size * floor((pIn + halfSize) / size) - halfSize;
+        res.pos = wrapped;
+        res.cell = c;
+        return res;
+    }
+
+    fn circleDist(p: vec2f, r: f32) -> f32 {
+        return length(p) - r;
+    }
+
+    fn eggDist(pIn: vec2f, ra: f32, rb: f32) -> f32 {
+        const k: f32 = 1.7320508;
+        let px = abs(pIn.x);
+        let py = pIn.y;
+        let r = ra - rb;
+
+        if (py < 0.0) {
+            return length(vec2f(px, py)) - r - rb;
+        }
+        if (k * (px + r) < py) {
+            return length(vec2f(px, py - k * r)) - rb;
+        }
+        return length(vec2f(px + r, py)) - 2.0 * r - rb;
+    }
+
+    fn hashMoon(pIn: vec2f) -> vec2f {
+        let p = vec2f(
+            dot(pIn, vec2f(127.1, 311.7)),
+            dot(pIn, vec2f(269.5, 183.3))
+        );
+        return vec2f(-1.0) + 2.0 * fract(sin(p) * 43758.5453123);
+    }
+
+    fn raySphereHit(ro: vec3f, rd: vec3f, sphere: vec4f) -> vec2f {
+        let center = sphere.xyz;
+        let radius = sphere.w;
+        let m = ro - center;
+        let b = dot(m, rd);
+        let c = dot(m, m) - radius * radius;
+        if (c > 0.0 && b > 0.0) {
+            return vec2f(-1.0, -1.0);
+        }
+        let discr = b * b - c;
+        if (discr < 0.0) {
+            return vec2f(-1.0, -1.0);
+        }
+        let s = sqrt(discr);
+        return vec2f(-b - s, -b + s);
+    }
+
+    fn noise1Crater(pIn: vec2f) -> f32 {
+        let mc = mod2Grid(pIn, vec2f(CELL_WIDTH));
+        let p = mc.pos;
+        let n = mc.cell;
+        var hh = hashMoon(1.41421356 * (n + vec2f(1000.0)));
+        hh = vec2f(hh.x * hh.y, hh.y);
+
+        let r = 0.225 * CELL_WIDTH;
+        let d = circleDist(p, 2.0 * r);
+        let h = hh.x * smoothstep(0.0, r, -d);
+        return h * 0.25;
+    }
+
+    fn noise2Crater(pIn: vec2f) -> f32 {
+        let mc = mod2Grid(pIn, vec2f(CELL_WIDTH));
+        var p = mc.pos;
+        let n = mc.cell;
+        var hh = hashMoon(1.41421356 * (n + vec2f(1000.0)));
+        hh = vec2f(hh.x * hh.y, hh.y);
+
+        p = rot2d(p, TAU_VAL * hh.y);
+        let r = 0.45 * CELL_WIDTH;
+        let d = eggDist(p, 0.75 * r, 0.5 * r * abs(hh.y));
+        let h = hh.x * smoothstep(0.0, r, -2.0 * d);
+        return h * 0.275;
+    }
+
+    fn evalHeight(pIn: vec2f, dd: f32, mxIn: i32) -> f32 {
+        const aa: f32 = 0.45;
+        const ff: f32 = 2.03;
+        const tt: f32 = 1.2;
+        const oo: f32 = 3.93;
+        const near: f32 = 0.25;
+        const far: f32 = 0.65;
+
+        var p = pIn;
+        var a: f32 = 1.0;
+        var o: f32 = 0.2;
+        var s: f32 = 0.0;
+        var d: f32 = 0.0;
+        var i: i32 = 0;
+
+        for (var k: i32 = 0; k < 4; k++) {
+            let nn = a * noise2Crater(p);
+            s += nn;
+            d += abs(a);
+            p += vec2f(o);
+            a *= aa;
+            p *= ff;
+            o *= oo;
+            p = rot2d(p, tt);
+            i++;
+        }
+
+        let lod = s / max(d, 0.0001);
+        let rdd = dd / MAX_DIST_VAL;
+        let mx = i32(mix(4.0, f32(mxIn), step(rdd, far)));
+
+        for (var k: i32 = 4; k < 8; k++) {
+            if (k < mx) {
+                let nn = a * noise1Crater(p);
+                s += nn;
+                d += abs(a);
+                p += vec2f(o);
+                a *= aa;
+                p *= ff;
+                o *= oo;
+                p = rot2d(p, tt);
+            }
+        }
+
+        let hid = s / max(d, 0.0001);
+        return mix(hid, lod, smoothstep(near, far, rdd));
+    }
+
+    fn terrainHeight(p: vec2f, d: f32) -> f32 {
+        return evalHeight(p, d, 6);
+    }
+
+    fn hiTerrainHeight(p: vec2f, d: f32) -> f32 {
+        return evalHeight(p, d, 8);
+    }
+
+    fn terrainNormal(p: vec2f, d: f32) -> vec3f {
+        const epsX: f32 = 0.00125;
+        let nx = hiTerrainHeight(p - vec2f(epsX, 0.0), d) - hiTerrainHeight(p + vec2f(epsX, 0.0), d);
+        let ny = 2.0 * epsX;
+        let nz = hiTerrainHeight(p - vec2f(0.0, epsX), d) - hiTerrainHeight(p + vec2f(0.0, epsX), d);
+        return normalize(vec3f(nx, ny, nz));
+    }
+
+    fn marchTerrain(ro: vec3f, rd: vec3f) -> f32 {
+        const step0: f32 = 0.9;
+        const step1: f32 = 0.25;
+
+        var dt: f32 = 0.1;
+        var d: f32 = MIN_DIST_VAL;
+        var currentStep: i32 = 0;
+        var lastD: f32 = d;
+        var finished = false;
+
+        for (var i: i32 = 0; i < MAX_ITER_VAL; i++) {
+            if (!finished) {
+                let p = ro + d * rd;
+                let h = terrainHeight(p.xz, d);
+
+                if (d > MAX_DIST_VAL) {
+                    d = MAX_DIST_VAL;
+                    finished = true;
+                } else {
+                    let hd = p.y - h;
+                    if (hd < TOLERANCE_VAL) {
+                        currentStep++;
+                        if (currentStep >= 2) {
+                            finished = true;
+                        } else {
+                            d = lastD;
+                        }
+                    } else {
+                        let sl = select(step1, step0, currentStep == 0);
+                        dt = max(hd, TOLERANCE_VAL) * sl + 0.0025 * d;
+                        lastD = d;
+                        d += dt;
+                    }
+                }
+            }
+        }
+
+        return min(d, MAX_DIST_VAL);
+    }
+
+    fn sunDirVec() -> vec3f {
+        return normalize(vec3f(-0.5, 0.085, 1.0));
+    }
+
+    fn smallSunDirVec() -> vec3f {
+        return normalize(vec3f(-0.2, -0.05, 1.0));
+    }
+
+    fn psin(f: f32) -> f32 {
+        return 0.5 + 0.5 * sin(f);
+    }
+
+    fn skyColor(ro: vec3f, rd: vec3f) -> vec3f {
+        let sunDir = sunDirVec();
+        let smallSunDir = smallSunDirVec();
+        let sky3 = getSkyCol3();
+        let mCol = getMountainColor();
+
+        let sunDot = max(dot(rd, sunDir), 0.0);
+        let smallSunDot = max(dot(rd, smallSunDir), 0.0);
+        let angle = atan2(rd.y, length(rd.xz)) * 2.0 / PI_VAL;
+
+        let skyCol = mix(
+            mix(SKY_COL1, SKY_COL2, vec3f(max(0.0, angle))),
+            sky3,
+            vec3f(clamp(-angle * 2.0, 0.0, 1.0))
+        );
+
+        let sunCol = 0.5 * SUN_COL1 * pow(sunDot, 20.0) + 8.0 * SUN_COL2 * pow(sunDot, 2000.0);
+        let smallSunCol = 0.5 * SMALL_SUN_COL1 * pow(smallSunDot, 200.0) + 8.0 * SMALL_SUN_COL2 * pow(smallSunDot, 20000.0);
+        let dust = pow(SUN_COL2 * mCol, vec3f(1.75)) * smoothstep(0.05, -0.1, rd.y) * 0.5;
+
+        let si = raySphereHit(ro, rd, PLANET_SPHERE);
+        let planetSurface = ro + si.x * rd;
+        let planetNormal = normalize(planetSurface - PLANET_SPHERE.xyz);
+        let planetDiff = max(dot(planetNormal, sunDir), 0.0);
+        let planetBorder = max(dot(planetNormal, -rd), 0.0);
+        let planetLat = (planetSurface.x + planetSurface.y) * 0.0005;
+        let bandWave = pow(
+            max(psin(planetLat + 1.0) * psin(1.41421356 * planetLat + 2.0) * psin(1.87082869 * planetLat + 3.0), 0.0),
+            0.5
+        );
+        let planetCol = mix(1.3 * vec3f(0.9, 0.8, 0.7), 0.3 * vec3f(0.9, 0.8, 0.7), vec3f(bandWave));
+
+        var finalCol = skyCol + sunCol + smallSunCol + dust;
+        let planetMask = step(0.0, si.x) * pow(planetDiff, 0.75) * smoothstep(-0.075, 0.0, rd.y) * smoothstep(0.0, 0.1, planetBorder);
+        finalCol += planetCol * vec3f(planetMask);
+
+        return finalCol;
+    }
+
+    fn sceneColor(ro: vec3f, rd: vec3f) -> vec3f {
+        let skyCol = skyColor(ro, rd);
+        let d = marchTerrain(ro, rd);
+
+        if (d < MAX_DIST_VAL) {
+            let sunDir = sunDirVec();
+            let osunDir = sunDir * vec3f(-1.0, 0.0, -1.0);
+            let mCol = getMountainColor();
+            let sky3 = getSkyCol3();
+            let p = ro + d * rd;
+            let normV = terrainNormal(p.xz, d);
+
+            const amb: f32 = 0.2;
+            let dif1 = max(0.0, dot(sunDir, normV));
+            let shd1 = SUN_COL2 * mix(vec3f(amb), vec3f(1.0), vec3f(pow(dif1, 0.75)));
+
+            let dif2 = max(0.0, dot(osunDir, normV));
+            let shd2 = SUN_COL1 * mix(vec3f(amb), vec3f(1.0), vec3f(pow(dif2, 0.75)));
+
+            let refV = reflect(rd, normV);
+            let rcol = skyColor(p, refV);
+
+            var col = mCol * vec3f(amb) * sky3;
+            col += mix(shd1, shd2, vec3f(-0.5)) * mCol;
+
+            var fre = max(dot(normV, -rd), 0.0);
+            fre = pow(1.0 - fre, 5.0);
+            col += rcol * vec3f(fre * 0.5);
+            col += vec3f(p.y);
+            col = tanh(col);
+            col = mix(col, skyCol, vec3f(smoothstep(0.5 * MAX_DIST_VAL, 1.0 * MAX_DIST_VAL, d)));
+            return col;
+        }
+
+        return skyCol;
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let q = fragCoord / res;
+        var p = vec2f(-1.0) + 2.0 * q;
+        p = vec2f(p.x * (res.x / res.y), p.y);
+
+        let off = 0.5 * iTime;
+        let ro = vec3f(0.5, 0.75, -2.0 + off);
+        let la = ro + vec3f(0.0, -0.30, 2.0);
+
+        let ww = normalize(la - ro);
+        let uu = normalize(cross(vec3f(0.0, 1.0, 0.0), ww));
+        let vv = normalize(cross(ww, uu));
+        let rd = normalize(p.x * uu + p.y * vv + 2.0 * ww);
+
+        let col = sceneColor(ro, rd);
+        return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
