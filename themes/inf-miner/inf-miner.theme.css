@@ -1,0 +1,292 @@
+/**
+ * @name INF-MINER
+ * @description Procedural voxel tunnel and cavern flythrough with 16x16 blocky materials, directional shading and distance fade.
+ * @author Toxin.Zero
+ * @tags retro
+ * @version 1.1.2
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(14 19 13 / 12%);
+    --bg-secondary: rgb(14 19 13 / 8%);
+    --bg-primary: rgb(10 14 9 / 5%);
+
+    --bg-elevated: rgb(22 29 20 / 95%);
+    --modal-background: rgb(16 21 15 / 97%);
+
+    --accent-color: #50d937;
+
+    --text-normal: #f3f9f1;
+    --text-muted: #b8ccb3;
+
+    --ui-border-color: rgb(80 217 55 / 26%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: rgb(18 24 17 / 8%);
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(80 217 55 / 13%);
+    --background-modifier-active: rgb(80 217 55 / 20%);
+    --background-modifier-selected: rgb(80 217 55 / 26%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #b8ccb3;
+    --text-link: #7ef06a;
+
+    --channels-default: #b8ccb3;
+    --channel-icon: #86a380;
+
+    --interactive-normal: #d8ead3;
+    --interactive-hover: #ffffff;
+    --interactive-active: #7ef06a;
+    --interactive-muted: #5c7357;
+
+    --button-filled-brand-background: #2f8c1e;
+    --button-filled-brand-background-hover: #3cad28;
+    --button-filled-brand-background-active: #226915;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #2f8c1e;
+    --control-primary-background-hover: #3cad28;
+    --control-primary-background-active: #226915;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(18 24 17 / 88%);
+    --input-background: rgb(18 24 17 / 88%);
+
+    --scrollbar-thin-thumb: #2f8c1e;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #2f8c1e;
+    --scrollbar-auto-track: rgb(9 13 8 / 30%);
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #2f8c1e;
+    --brand-experiment-600: #226915;
+}
+
+@shader background {
+    const TWO_PI_IM: f32 = 6.2831853;
+
+    struct MatSampleIm {
+        hit: bool,
+        color: vec3f,
+    }
+
+    fn hashIm(nIn: f32) -> f32 {
+        let wrapped = nIn - TWO_PI_IM * floor(nIn / TWO_PI_IM);
+        return fract(sin(wrapped) * 43758.5453);
+    }
+
+    fn modPosIm(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn getAxisValIm(v: vec3f, idx: i32) -> f32 {
+        if (idx == 0) {
+            return v.x;
+        }
+        if (idx == 1) {
+            return v.y;
+        }
+        return v.z;
+    }
+
+    fn setAxisValIm(vIn: vec3f, idx: i32, val: f32) -> vec3f {
+        var v = vIn;
+        if (idx == 0) {
+            v.x = val;
+        } else if (idx == 1) {
+            v.y = val;
+        } else {
+            v.z = val;
+        }
+        return v;
+    }
+
+    fn getMaterialColorIm(matId: i32, coord: vec2f) -> MatSampleIm {
+        let uv = floor(coord);
+        let n = uv.x + uv.y * 347.0 + 4321.0 * f32(matId);
+        let h = hashIm(n);
+
+        var br = 1.0 - h * (96.0 / 255.0);
+        var color = vec3f(150.0 / 255.0, 108.0 / 255.0, 74.0 / 255.0);
+
+        if (matId == 4) {
+            color = vec3f(127.0 / 255.0, 127.0 / 255.0, 127.0 / 255.0);
+        }
+
+        let xm1 = modPosIm((uv.x * uv.x * 3.0 + uv.x * 81.0) / 4.0, 4.0);
+
+        if (matId == 1) {
+            if (uv.y < (xm1 + 18.0)) {
+                color = vec3f(106.0 / 255.0, 170.0 / 255.0, 64.0 / 255.0);
+            } else if (uv.y < (xm1 + 19.0)) {
+                br = br * (2.0 / 3.0);
+            }
+        }
+
+        if (matId == 7) {
+            color = vec3f(103.0 / 255.0, 82.0 / 255.0, 49.0 / 255.0);
+            let inCore = uv.x > 0.0 && uv.x < 15.0 &&
+                ((uv.y > 0.0 && uv.y < 15.0) || (uv.y > 32.0 && uv.y < 47.0));
+
+            if (inCore) {
+                color = vec3f(188.0 / 255.0, 152.0 / 255.0, 98.0 / 255.0);
+                var xd = uv.x - 7.0;
+                var yd = modPosIm(uv.y, 16.0) - 7.0;
+                if (xd < 0.0) {
+                    xd = 1.0 - xd;
+                }
+                if (yd < 0.0) {
+                    yd = 1.0 - yd;
+                }
+                if (yd > xd) {
+                    xd = yd;
+                }
+                br = 1.0 - (h * (32.0 / 255.0) + modPosIm(xd, 4.0) * (32.0 / 255.0));
+            } else if (h < 0.5) {
+                br = br * (1.5 - modPosIm(uv.x, 2.0));
+            }
+        }
+
+        if (matId == 5) {
+            color = vec3f(181.0 / 255.0, 58.0 / 255.0, 21.0 / 255.0);
+            if (modPosIm(uv.x + (floor(uv.y / 4.0) * 5.0), 8.0) == 0.0 || modPosIm(uv.y, 4.0) == 0.0) {
+                color = vec3f(188.0 / 255.0, 175.0 / 255.0, 165.0 / 255.0);
+            }
+        }
+
+        if (matId == 9) {
+            color = vec3f(64.0 / 255.0, 64.0 / 255.0, 255.0 / 255.0);
+        }
+
+        var brr = br;
+        if (uv.y >= 32.0) {
+            brr /= 2.0;
+        }
+
+        if (matId == 8) {
+            color = vec3f(80.0 / 255.0, 217.0 / 255.0, 55.0 / 255.0);
+            if (h < 0.5) {
+                return MatSampleIm(false, color * vec3f(brr));
+            }
+        }
+
+        return MatSampleIm(true, color * vec3f(brr));
+    }
+
+    fn getMapIm(pos: vec3f) -> i32 {
+        let posf = floor(pos - vec3f(32.0));
+        let n = posf.x + posf.y * 517.0 + 1313.0 * posf.z;
+        let h = hashIm(n);
+
+        let tunnelBound = sqrt(sqrt(max(dot(posf.yz, posf.yz) * 0.16, 0.0))) - 0.8;
+        if (h > tunnelBound) {
+            return 0;
+        }
+
+        return i32(hashIm(n * 465.233) * 16.0);
+    }
+
+    fn renderMinecraftIm(uv: vec2f, res: vec2f, iTime: f32) -> vec3f {
+        let xRot = sin(iTime * 0.5) * 0.35 + (3.1415 / 2.0);
+        let yRot = cos(iTime * 0.5) * 0.35;
+        let yCos = cos(yRot);
+        let ySin = sin(yRot);
+        let xCos = cos(xRot);
+        let xSin = sin(xRot);
+
+        // Pull camera slightly back from the tunnel center and widen ray spread for a broader view
+        let opos = vec3f(28.5 + iTime * 6.4, 32.5, 32.5);
+
+        let gggxd = (uv.x - 0.5) * (res.x / max(res.y, 1.0)) * 1.25;
+        let ggyd = (1.0 - uv.y - 0.5) * 1.25;
+        let ggzd = 0.85;
+
+        let gggzd = ggzd * yCos + ggyd * ySin;
+
+        let _posd = vec3f(
+            gggxd * xCos + gggzd * xSin,
+            ggyd * yCos - ggzd * ySin,
+            gggzd * xCos - gggxd * xSin
+        );
+
+        var col = vec3f(0.0);
+        var br: f32 = 1.0;
+        const bdist = vec3f(255.0 - 100.0, 255.0 - 0.0, 255.0 - 50.0);
+        var ddist: f32 = 0.0;
+        var closest: f32 = 40.0;
+
+        for (var d: i32 = 0; d < 3; d++) {
+            let dimLength = getAxisValIm(_posd, d);
+            let safeDim = select(dimLength, 0.0001, abs(dimLength) < 0.0001);
+            let ll = abs(1.0 / safeDim);
+            let posd = _posd * vec3f(ll);
+
+            let origAxis = getAxisValIm(opos, d);
+            var initial = fract(origAxis);
+            if (dimLength > 0.0) {
+                initial = 1.0 - initial;
+            }
+
+            var dist = ll * initial;
+            var pos = opos + posd * vec3f(initial);
+
+            if (dimLength < 0.0) {
+                pos = setAxisValIm(pos, d, getAxisValIm(pos, d) - 1.0);
+            }
+
+            for (var i: i32 = 0; i < 36; i++) {
+                if (dist <= closest) {
+                    let tex = getMapIm(pos);
+
+                    if (tex > 0) {
+                        var texcoord = vec2f(
+                            modPosIm((pos.x + pos.z) * 16.0, 16.0),
+                            modPosIm(pos.y * 16.0, 16.0) + 16.0
+                        );
+
+                        if (d == 1) {
+                            texcoord.x = modPosIm(pos.x * 16.0, 16.0);
+                            texcoord.y = modPosIm(pos.z * 16.0, 16.0);
+                            if (posd.y < 0.0) {
+                                texcoord.y += 32.0;
+                            }
+                        }
+
+                        let sampleOut = getMaterialColorIm(tex, texcoord);
+                        if (sampleOut.hit) {
+                            col = sampleOut.color;
+                            ddist = clamp(1.0 - (dist / 40.0), 0.0, 1.0);
+                            br = getAxisValIm(bdist, d);
+                            closest = dist;
+                        }
+                    }
+                }
+
+                pos += posd;
+                dist += ll;
+            }
+        }
+
+        return col * vec3f(ddist * (br / 255.0) * 1.45);
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+        let uv = fragCoord / res;
+
+        return vec4f(renderMinecraftIm(uv, res, iTime), 1.0);
+    }
+}
