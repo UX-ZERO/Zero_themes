@@ -1,0 +1,1078 @@
+/**
+ * @name 1993 Hallway
+ * @description Retro Doom-inspired first-person environment with animated industrial corridors, toxic sludge, flickering lights, barrels, pixelation and CRT effects.
+ * @author Toxin.Zero
+ * @tags games, retro
+ * @version 1.8.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(8 12 11 / 22%);
+    --bg-secondary: rgb(7 10 10 / 14%);
+    --bg-primary: rgb(4 7 7 / 7%);
+
+    --bg-elevated: rgb(15 20 18 / 94%);
+    --modal-background: rgb(8 12 11 / 96%);
+
+    --accent-color: #d94b32;
+    --text-normal: #f0eee3;
+    --text-muted: #bdc5b8;
+
+    --ui-border-color: rgb(217 75 50 / 38%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: rgb(9 14 12 / 22%);
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(217 75 50 / 18%);
+    --background-modifier-active: rgb(217 75 50 / 25%);
+    --background-modifier-selected: rgb(217 75 50 / 30%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #fffaf0;
+    --header-secondary: #c4cabb;
+    --text-link: #a4f078;
+
+    --channels-default: #c4cabb;
+    --channel-icon: #a8b99e;
+
+    --interactive-normal: #e4e6d9;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff8060;
+    --interactive-muted: #7d897d;
+
+    --button-filled-brand-background: #b83c2d;
+    --button-filled-brand-background-hover: #e45b40;
+    --button-filled-brand-background-active: #78281d;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #b83c2d;
+    --control-primary-background-hover: #e45b40;
+    --control-primary-background-active: #78281d;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(9 13 12 / 72%);
+    --input-background: rgb(9 13 12 / 76%);
+
+    --scrollbar-thin-thumb: #a64b37;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #a64b37;
+    --scrollbar-auto-track: #050807;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #b83c2d;
+    --brand-experiment-600: #78281d;
+}
+
+@shader background {
+    const PI: f32 = 3.14159265359;
+    const ROOM_END: f32 = 12.0;
+    const ROOM_WIDTH: f32 = 7.0;
+    const HALL_WIDTH: f32 = 2.2;
+
+    fn modp(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn hash21(p: vec2f) -> f32 {
+        return fract(
+            sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453
+        );
+    }
+
+    fn noise2(p: vec2f) -> f32 {
+        let i = floor(p);
+        let f = fract(p);
+        let u = f * f * (vec2f(3.0) - 2.0 * f);
+
+        let a = hash21(i);
+        let b = hash21(i + vec2f(1.0, 0.0));
+        let c = hash21(i + vec2f(0.0, 1.0));
+        let d = hash21(i + vec2f(1.0, 1.0));
+
+        return mix(
+            mix(a, b, u.x),
+            mix(c, d, u.x),
+            u.y
+        );
+    }
+
+    fn fbm2(input: vec2f) -> f32 {
+        var p = input;
+        var result: f32 = 0.0;
+        var amplitude: f32 = 0.5;
+
+        for (var i: i32 = 0; i < 4; i = i + 1) {
+            result += noise2(p) * amplitude;
+
+            p = vec2f(
+                0.8 * p.x - 0.6 * p.y,
+                0.6 * p.x + 0.8 * p.y
+            ) * 2.03 + vec2f(13.4, 7.1);
+
+            amplitude *= 0.5;
+        }
+
+        return result;
+    }
+
+    fn rectMask(p: vec2f, lo: vec2f, hi: vec2f) -> f32 {
+        return step(lo.x, p.x)
+            * step(lo.y, p.y)
+            * step(p.x, hi.x)
+            * step(p.y, hi.y);
+    }
+
+    fn rotate2D(p: vec2f, angle: f32) -> vec2f {
+        let c = cos(angle);
+        let s = sin(angle);
+
+        return vec2f(
+            p.x * c - p.y * s,
+            p.x * s + p.y * c
+        );
+    }
+
+    fn wallTexture(uv: vec2f, side: f32, time: f32) -> vec3f {
+        let y = uv.x;
+        let z = uv.y;
+
+        let u = modp(z + side * 2.0, 8.0);
+        let v = modp(y, 4.0);
+
+        let grain = fbm2(
+            vec2f(z * 0.075, y * 0.19)
+            + vec2f(time * 0.002, 0.0)
+        );
+
+        let fine = noise2(
+            vec2f(z * 0.65, y * 0.55)
+        );
+
+        let panelShade = 0.92 + grain * 0.30;
+
+        var color = mix(
+            vec3f(0.28, 0.27, 0.23),
+            vec3f(0.48, 0.43, 0.35),
+            grain
+        );
+
+        let verticalStripe = smoothstep(
+            0.05,
+            0.18,
+            u
+        ) * (1.0 - smoothstep(1.05, 1.35, u));
+
+        let darkStripe = smoothstep(
+            0.0,
+            0.12,
+            abs(u - 4.0)
+        );
+
+        color = mix(
+            color,
+            vec3f(0.36, 0.25, 0.17),
+            verticalStripe * 0.62
+        );
+
+        color *= 0.86 + darkStripe * 0.18;
+
+        let panelEdge = 1.0 - smoothstep(
+            0.035,
+            0.12,
+            min(
+                min(u, 8.0 - u),
+                min(v, 4.0 - v)
+            )
+        );
+
+        color = mix(
+            color,
+            vec3f(0.10, 0.105, 0.09),
+            panelEdge * 0.64
+        );
+
+        let rustyBand = 1.0 - smoothstep(
+            0.025,
+            0.12,
+            abs(v - 1.0)
+        );
+
+        color = mix(
+            color,
+            vec3f(0.48, 0.19, 0.09),
+            rustyBand * 0.68
+        );
+
+        let rivetX = abs(u - 0.35);
+        let rivetY = abs(v - 0.35);
+
+        let rivet = (
+            1.0 - smoothstep(0.035, 0.11, rivetX)
+        ) * (
+            1.0 - smoothstep(0.035, 0.11, rivetY)
+        );
+
+        color += vec3f(0.32, 0.29, 0.22) * rivet * 0.75;
+
+        let doorU = modp(z + side * 5.0, 24.0);
+
+        let doorOuter = rectMask(
+            vec2f(doorU, y),
+            vec2f(7.0, 0.0),
+            vec2f(15.0, 3.9)
+        );
+
+        let doorInner = rectMask(
+            vec2f(doorU, y),
+            vec2f(7.35, 0.15),
+            vec2f(14.65, 3.55)
+        );
+
+        color = mix(
+            color,
+            vec3f(0.09, 0.095, 0.085),
+            doorOuter * 0.94
+        );
+
+        color = mix(
+            color,
+            vec3f(0.28, 0.29, 0.24)
+                * (0.8 + grain * 0.3),
+            doorInner
+        );
+
+        let doorPanel = rectMask(
+            vec2f(doorU, y),
+            vec2f(8.0, 0.65),
+            vec2f(14.0, 3.05)
+        );
+
+        color = mix(
+            color,
+            vec3f(0.38, 0.29, 0.20),
+            doorPanel * 0.65
+        );
+
+        let indicator = rectMask(
+            vec2f(doorU, y),
+            vec2f(10.0, 3.15),
+            vec2f(12.0, 3.35)
+        );
+
+        color += vec3f(1.0, 0.13, 0.035)
+            * indicator
+            * (0.8 + 0.2 * sin(time * 4.0 + z));
+
+        color *= panelShade;
+        color *= 0.95 + fine * 0.12;
+
+        let grime = fbm2(
+            vec2f(z * 0.15, y * 0.35)
+        );
+
+        color *= 0.88 + grime * 0.27;
+
+        return color;
+    }
+
+    fn floorTexture(p: vec2f, time: f32) -> vec3f {
+        let cell = vec2f(
+            modp(p.x, 2.0),
+            modp(p.y, 2.0)
+        );
+
+        let edge = min(
+            min(cell.x, 2.0 - cell.x),
+            min(cell.y, 2.0 - cell.y)
+        );
+
+        let grain = fbm2(
+            p * 0.32
+        );
+
+        let fine = noise2(
+            p * 1.9
+        );
+
+        var color = mix(
+            vec3f(0.24, 0.25, 0.20),
+            vec3f(0.43, 0.40, 0.31),
+            grain
+        );
+
+        color *= 0.88 + fine * 0.22;
+
+        let seam = 1.0 - smoothstep(
+            0.025,
+            0.09,
+            edge
+        );
+
+        color = mix(
+            color,
+            vec3f(0.075, 0.08, 0.065),
+            seam * 0.82
+        );
+
+        let crackNoise = noise2(
+            p * 3.8 + vec2f(1.7, 4.2)
+        );
+
+        let cracks = 1.0 - smoothstep(
+            0.01,
+            0.035,
+            abs(crackNoise - 0.49)
+        );
+
+        color *= 1.0 - cracks * 0.16;
+
+        let sludgeNoise = fbm2(
+            p * 0.13
+            + vec2f(time * 0.025, -time * 0.035)
+        );
+
+        let sludgeDetail = noise2(
+            p * 0.58
+            + vec2f(-time * 0.06, time * 0.035)
+        );
+
+        let sludge = smoothstep(
+            0.46,
+            0.69,
+            sludgeNoise + sludgeDetail * 0.18
+        );
+
+        let sludgeColor = vec3f(
+            0.055,
+            0.43,
+            0.075
+        ) + vec3f(
+            0.035,
+            0.18,
+            0.02
+        ) * sludgeDetail;
+
+        color = mix(
+            color,
+            sludgeColor,
+            sludge * 0.92
+        );
+
+        let flow = sin(
+            p.x * 2.8
+            + p.y * 1.4
+            + time * 0.8
+            + sludgeNoise * 8.0
+        );
+
+        let flowLines = pow(
+            max(0.0, 1.0 - abs(flow)),
+            12.0
+        );
+
+        color += vec3f(0.12, 0.8, 0.08)
+            * flowLines
+            * sludge
+            * 0.42;
+
+        let wetHighlight = pow(
+            max(0.0, 1.0 - abs(sludgeDetail - 0.7)),
+            8.0
+        );
+
+        color += vec3f(0.10, 0.35, 0.05)
+            * wetHighlight
+            * sludge
+            * 0.45;
+
+        return color;
+    }
+
+    fn ceilingTexture(p: vec2f, time: f32) -> vec3f {
+        let x = p.x;
+        let z = p.y;
+
+        let cellX = modp(x + 2.0, 4.0);
+        let cellZ = modp(z, 8.0);
+
+        let seam = min(
+            min(cellX, 4.0 - cellX),
+            min(cellZ, 8.0 - cellZ)
+        );
+
+        let grain = noise2(
+            vec2f(x * 0.28, z * 0.22)
+        );
+
+        var color = mix(
+            vec3f(0.20, 0.22, 0.19),
+            vec3f(0.36, 0.35, 0.29),
+            grain
+        );
+
+        color = mix(
+            color,
+            vec3f(0.07, 0.075, 0.06),
+            1.0 - smoothstep(0.025, 0.11, seam)
+        );
+
+        let lamp = rectMask(
+            vec2f(x, cellZ),
+            vec2f(-0.75, 1.4),
+            vec2f(0.75, 3.8)
+        );
+
+        let lampEdge = rectMask(
+            vec2f(x, cellZ),
+            vec2f(-0.9, 1.2),
+            vec2f(0.9, 4.0)
+        );
+
+        color = mix(
+            color,
+            vec3f(0.09, 0.085, 0.06),
+            lampEdge
+        );
+
+        let flicker = 0.90
+            + 0.08 * sin(time * 6.4 + floor(z / 8.0) * 2.7)
+            + 0.04 * sin(time * 17.0 + floor(z / 8.0));
+
+        color = mix(
+            color,
+            vec3f(1.0, 0.86, 0.61) * flicker,
+            lamp
+        );
+
+        let lightCenter = rectMask(
+            vec2f(x, cellZ),
+            vec2f(-0.5, 1.8),
+            vec2f(0.5, 3.5)
+        );
+
+        color += vec3f(0.38, 0.27, 0.12)
+            * lightCenter
+            * flicker;
+
+        return color;
+    }
+
+    fn sceneHit(ro: vec3f, rd: vec3f) -> vec2f {
+        var best: f32 = 100000.0;
+        var kind: f32 = 0.0;
+
+        if (rd.y < -0.0001) {
+            let t = -ro.y / rd.y;
+
+            if (t > 0.001 && t < best) {
+                best = t;
+                kind = 1.0;
+            }
+        }
+
+        if (rd.y > 0.0001) {
+            let tRoom = (5.0 - ro.y) / rd.y;
+
+            if (tRoom > 0.001) {
+                let p = ro + rd * tRoom;
+
+                if (p.z < ROOM_END && tRoom < best) {
+                    best = tRoom;
+                    kind = 2.0;
+                }
+            }
+
+            let tHall = (4.5 - ro.y) / rd.y;
+
+            if (tHall > 0.001) {
+                let p = ro + rd * tHall;
+
+                if (p.z >= ROOM_END && tHall < best) {
+                    best = tHall;
+                    kind = 3.0;
+                }
+            }
+        }
+
+        if (abs(rd.x) > 0.0001) {
+            let tLeftRoom = (-ROOM_WIDTH - ro.x) / rd.x;
+
+            if (tLeftRoom > 0.001) {
+                let p = ro + rd * tLeftRoom;
+
+                if (p.z < ROOM_END && tLeftRoom < best) {
+                    best = tLeftRoom;
+                    kind = 4.0;
+                }
+            }
+
+            let tRightRoom = (ROOM_WIDTH - ro.x) / rd.x;
+
+            if (tRightRoom > 0.001) {
+                let p = ro + rd * tRightRoom;
+
+                if (p.z < ROOM_END && tRightRoom < best) {
+                    best = tRightRoom;
+                    kind = 5.0;
+                }
+            }
+
+            let tLeftHall = (-HALL_WIDTH - ro.x) / rd.x;
+
+            if (tLeftHall > 0.001) {
+                let p = ro + rd * tLeftHall;
+
+                if (p.z >= ROOM_END && tLeftHall < best) {
+                    best = tLeftHall;
+                    kind = 6.0;
+                }
+            }
+
+            let tRightHall = (HALL_WIDTH - ro.x) / rd.x;
+
+            if (tRightHall > 0.001) {
+                let p = ro + rd * tRightHall;
+
+                if (p.z >= ROOM_END && tRightHall < best) {
+                    best = tRightHall;
+                    kind = 7.0;
+                }
+            }
+        }
+
+        if (rd.z > 0.0001 && ro.z < ROOM_END) {
+            let t = (ROOM_END - ro.z) / rd.z;
+
+            if (t > 0.001 && t < best) {
+                let p = ro + rd * t;
+
+                let inDoor = abs(p.x) < 2.25
+                    && p.y < 3.65
+                    && p.y > 0.0;
+
+                if (!inDoor) {
+                    best = t;
+                    kind = 8.0;
+                }
+            }
+        }
+
+        return vec2f(best, kind);
+    }
+
+    fn barrelColor(p: vec2f, time: f32) -> vec4f {
+        let x = abs(p.x);
+        let y = p.y;
+
+        if (y < 0.0 || y > 1.48) {
+            return vec4f(0.0);
+        }
+
+        let taper = 0.35
+            + 0.11 * sin(
+                clamp(y / 1.48, 0.0, 1.0) * PI
+            );
+
+        if (x > taper) {
+            return vec4f(0.0);
+        }
+
+        let edge = 1.0 - smoothstep(
+            taper - 0.045,
+            taper,
+            x
+        );
+
+        var color = vec3f(0.39, 0.44, 0.32);
+
+        let rust = noise2(
+            vec2f(p.x * 17.0, p.y * 14.0)
+        );
+
+        color = mix(
+            color,
+            vec3f(0.18, 0.27, 0.14),
+            rust * 0.45
+        );
+
+        let bandA = 1.0 - smoothstep(
+            0.04,
+            0.10,
+            abs(y - 0.22)
+        );
+
+        let bandB = 1.0 - smoothstep(
+            0.04,
+            0.10,
+            abs(y - 1.24)
+        );
+
+        let bands = max(bandA, bandB);
+
+        color = mix(
+            color,
+            vec3f(0.65, 0.63, 0.49),
+            bands * 0.85
+        );
+
+        let emblem = 1.0 - smoothstep(
+            0.13,
+            0.17,
+            length(vec2f(p.x, y - 0.72))
+        );
+
+        let emblemLine = 1.0 - smoothstep(
+            0.025,
+            0.055,
+            abs(
+                length(vec2f(p.x, y - 0.72)) - 0.13
+            )
+        );
+
+        color = mix(
+            color,
+            vec3f(0.015, 0.07, 0.025),
+            emblem * 0.9
+        );
+
+        color += vec3f(0.16, 0.9, 0.10)
+            * emblemLine
+            * 0.8;
+
+        let top = 1.0 - smoothstep(
+            0.035,
+            0.12,
+            abs(y - 1.44)
+        );
+
+        color = mix(
+            color,
+            vec3f(0.68, 0.68, 0.54),
+            top * 0.8
+        );
+
+        let highlight = 1.0 - smoothstep(
+            0.01,
+            0.09,
+            abs(p.x + 0.19)
+        );
+
+        color += vec3f(0.24, 0.25, 0.18)
+            * highlight
+            * 0.65;
+
+        let flicker = 0.94 + 0.06 * sin(time * 5.0);
+
+        return vec4f(
+            color * edge * flicker,
+            edge
+        );
+    }
+
+    fn shadeScene(
+        ro: vec3f,
+        rd: vec3f,
+        time: f32
+    ) -> vec3f {
+        let hit = sceneHit(ro, rd);
+        let t = hit.x;
+        let kind = hit.y;
+
+        if (t > 90000.0) {
+            return vec3f(0.025, 0.035, 0.028);
+        }
+
+        let p = ro + rd * t;
+
+        var color = vec3f(0.1);
+        var normal = vec3f(0.0, 1.0, 0.0);
+
+        if (kind == 1.0) {
+            color = floorTexture(p.xz, time);
+            normal = vec3f(0.0, 1.0, 0.0);
+        }
+
+        if (kind == 2.0 || kind == 3.0) {
+            color = ceilingTexture(p.xz, time);
+            normal = vec3f(0.0, -1.0, 0.0);
+        }
+
+        if (kind == 4.0) {
+            color = wallTexture(
+                vec2f(p.y, p.z),
+                -1.0,
+                time
+            );
+            normal = vec3f(1.0, 0.0, 0.0);
+        }
+
+        if (kind == 5.0) {
+            color = wallTexture(
+                vec2f(p.y, p.z),
+                1.0,
+                time
+            );
+            normal = vec3f(-1.0, 0.0, 0.0);
+        }
+
+        if (kind == 6.0) {
+            color = wallTexture(
+                vec2f(p.y, p.z),
+                -1.0,
+                time
+            );
+            normal = vec3f(1.0, 0.0, 0.0);
+        }
+
+        if (kind == 7.0) {
+            color = wallTexture(
+                vec2f(p.y, p.z),
+                1.0,
+                time
+            );
+            normal = vec3f(-1.0, 0.0, 0.0);
+        }
+
+        if (kind == 8.0) {
+            color = wallTexture(
+                vec2f(p.y, p.x + 12.0),
+                0.0,
+                time
+            );
+            normal = vec3f(0.0, 0.0, -1.0);
+        }
+
+        let nearestLightZ = floor((p.z + 2.0) / 8.0) * 8.0 + 4.0;
+
+        let lightPosition = vec3f(
+            0.0,
+            4.25,
+            nearestLightZ
+        );
+
+        let toLight = lightPosition - p;
+        let lightDistance = length(toLight);
+        let lightDir = normalize(toLight);
+
+        let diffuse = max(
+            dot(normal, lightDir),
+            0.0
+        );
+
+        let lightFlicker = 0.92
+            + 0.06 * sin(time * 6.0 + nearestLightZ)
+            + 0.025 * sin(time * 16.0 + nearestLightZ * 0.7);
+
+        let attenuation = 1.0 / (
+            1.0 + lightDistance * lightDistance * 0.09
+        );
+
+        var lighting = 0.42
+            + diffuse * attenuation * lightFlicker * 2.0;
+
+        let warmFill = max(
+            dot(normal, normalize(vec3f(-0.6, 0.4, -0.5))),
+            0.0
+        );
+
+        lighting += warmFill * 0.22;
+
+        let lampGlow = exp(
+            -lightDistance * 0.38
+        );
+
+        color += vec3f(0.24, 0.15, 0.055)
+            * lampGlow
+            * lightFlicker
+            * 0.55;
+
+        color *= lighting;
+
+        let wallZ = modp(p.z + 3.0, 16.0);
+
+        let sconce = rectMask(
+            vec2f(wallZ, p.y),
+            vec2f(5.1, 3.05),
+            vec2f(5.8, 3.55)
+        );
+
+        let sconceGlow = exp(
+            -length(vec2f(wallZ - 5.45, p.y - 3.3)) * 1.2
+        );
+
+        color += vec3f(1.0, 0.20, 0.045)
+            * sconce
+            * 0.8;
+
+        color += vec3f(0.55, 0.075, 0.015)
+            * sconceGlow
+            * 0.42;
+
+        let bloodMark = 1.0 - smoothstep(
+            0.01,
+            0.06,
+            abs(
+                sin(p.z * 0.7 + p.y * 1.8)
+            )
+        );
+
+        let bloodMask = smoothstep(
+            0.68,
+            0.88,
+            noise2(vec2f(p.z * 0.28, p.y * 0.42))
+        );
+
+        color = mix(
+            color,
+            vec3f(0.34, 0.035, 0.018),
+            bloodMark * bloodMask * 0.18
+        );
+
+        let fogColor = vec3f(
+            0.075,
+            0.085,
+            0.065
+        );
+
+        let fog = 1.0 - exp(-t * 0.009);
+
+        color = mix(
+            color,
+            fogColor,
+            fog * 0.40
+        );
+
+        return color;
+    }
+
+    fn renderBarrel(
+        base: vec3f,
+        ro: vec3f,
+        rd: vec3f,
+        hitDistance: f32,
+        time: f32
+    ) -> vec3f {
+        if (rd.z <= 0.001) {
+            return base;
+        }
+
+        var barrelZ = floor((ro.z + 9.0) / 24.0) * 24.0 + 13.0;
+
+        if (barrelZ <= ro.z + 0.5) {
+            barrelZ += 24.0;
+        }
+
+        let t = (barrelZ - ro.z) / rd.z;
+
+        if (t <= 0.0 || t >= hitDistance) {
+            return base;
+        }
+
+        let segment = floor(barrelZ / 24.0);
+        let barrelSide = select(
+            -1.25,
+            1.25,
+            modp(segment, 2.0) < 1.0
+        );
+
+        let p = ro + rd * t;
+
+        let local = vec2f(
+            p.x - barrelSide,
+            p.y
+        );
+
+        let sprite = barrelColor(local, time);
+
+        return mix(
+            base,
+            sprite.rgb,
+            sprite.a
+        );
+    }
+
+    fn tonemap(colorInput: vec3f) -> vec3f {
+        let color = max(colorInput, vec3f(0.0));
+        let mapped = color / (vec3f(1.0) + color * 0.38);
+
+        return pow(
+            mapped,
+            vec3f(0.82, 0.84, 0.82)
+        );
+    }
+
+    @fragment
+    fn main(
+        @builtin(position) pos: vec4f
+    ) -> @location(0) vec4f {
+        let res = max(
+            sunbird.resolution,
+            vec2f(1.0)
+        );
+
+        let time = sunbird.time;
+
+        let pixelSize = max(
+            res.x / 426.0,
+            res.y / 240.0
+        );
+
+        let pixelPosition = floor(
+            pos.xy / pixelSize
+        ) * pixelSize + vec2f(pixelSize * 0.5);
+
+        var uv = vec2f(
+            (pixelPosition.x * 2.0 - res.x) / res.y,
+            (res.y - pixelPosition.y * 2.0) / res.y
+        );
+
+        let cameraZ = -5.0 + time * 0.38;
+
+        let headBob = sin(time * 2.2) * 0.028
+            + sin(time * 4.4) * 0.009;
+
+        let cameraPosition = vec3f(
+            sin(time * 0.15) * 0.32,
+            1.58 + headBob,
+            cameraZ
+        );
+
+        let yaw = sin(time * 0.11) * 0.055
+            + sin(time * 0.047) * 0.025;
+
+        let pitch = sin(time * 0.13) * 0.012;
+
+        let forward = normalize(
+            vec3f(
+                sin(yaw),
+                pitch,
+                cos(yaw)
+            )
+        );
+
+        let right = normalize(
+            cross(
+                vec3f(0.0, 1.0, 0.0),
+                forward
+            )
+        );
+
+        let up = normalize(
+            cross(forward, right)
+        );
+
+        uv = rotate2D(
+            uv,
+            sin(time * 0.055) * 0.006
+        );
+
+        let rayDirection = normalize(
+            right * uv.x
+            + up * uv.y
+            + forward * 1.8
+        );
+
+        var color = shadeScene(
+            cameraPosition,
+            rayDirection,
+            time
+        );
+
+        let hit = sceneHit(
+            cameraPosition,
+            rayDirection
+        );
+
+        color = renderBarrel(
+            color,
+            cameraPosition,
+            rayDirection,
+            hit.x,
+            time
+        );
+
+        let distanceFog = exp(-hit.x * 0.012);
+
+        let emergencyGlow = pow(
+            max(
+                0.0,
+                sin(time * 0.7 + cameraPosition.z * 0.08)
+            ),
+            8.0
+        );
+
+        color += vec3f(0.22, 0.018, 0.006)
+            * emergencyGlow
+            * 0.07
+            * distanceFog;
+
+        let introFade = smoothstep(
+            0.0,
+            1.7,
+            time
+        );
+
+        color *= introFade;
+
+        let vignette = 1.0 - smoothstep(
+            0.55,
+            1.45,
+            length(uv)
+        );
+
+        color *= 0.76 + vignette * 0.24;
+
+        let scanline = 0.97
+            + 0.03 * cos(
+                pixelPosition.y * 1.25
+            );
+
+        color *= scanline;
+
+        let noise = hash21(
+            floor(pixelPosition.xy * 0.5)
+            + vec2f(floor(time * 12.0))
+        );
+
+        color += vec3f(
+            (noise - 0.5) * 0.022
+        );
+
+        let grille = 0.98
+            + 0.02 * cos(
+                pixelPosition.x * 2.1
+            );
+
+        color *= grille;
+
+        let flashNoise = noise2(
+            floor(pixelPosition.xy / 4.0)
+            + vec2f(time * 0.35, -time * 0.22)
+        );
+
+        color -= vec3f(
+            flashNoise * 0.004
+        );
+
+        color = floor(
+            clamp(color, vec3f(0.0), vec3f(1.0))
+            * 64.0 + 0.5
+        ) / 64.0;
+
+        color = tonemap(
+            color * 2.4 + vec3f(0.025, 0.022, 0.015)
+        );
+
+        return vec4f(
+            clamp(color, vec3f(0.0), vec3f(1.0)),
+            1.0
+        );
+    }
+}
