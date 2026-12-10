@@ -1,0 +1,536 @@
+/**
+ * @name Mars Walk
+ * @description Martian terrain with repeating metallic torus-rings, bump mapping, soft shadows and reflection pass.
+ * @author Toxin.Zero
+ * @tags space
+ * @version 1.7.3
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(22 10 8 / 28%);
+    --bg-secondary: rgb(22 10 8 / 20%);
+    --bg-primary: rgb(16 7 6 / 14%);
+
+    --bg-elevated: rgb(32 14 11 / 95%);
+    --modal-background: rgb(24 10 8 / 97%);
+
+    --accent-color: #ff5a36;
+
+    --text-normal: #fdf2ee;
+    --text-muted: #dfb7aa;
+
+    --ui-border-color: rgb(255 90 54 / 26%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: rgb(28 12 10 / 18%);
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(255 90 54 / 13%);
+    --background-modifier-active: rgb(255 90 54 / 20%);
+    --background-modifier-selected: rgb(255 90 54 / 26%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #dfb7aa;
+    --text-link: #ff8566;
+
+    --channels-default: #dfb7aa;
+    --channel-icon: #bd8b7b;
+
+    --interactive-normal: #f2d2c7;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff8566;
+    --interactive-muted: #825c51;
+
+    --button-filled-brand-background: #b83418;
+    --button-filled-brand-background-hover: #d94121;
+    --button-filled-brand-background-active: #8a230e;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #b83418;
+    --control-primary-background-hover: #d94121;
+    --control-primary-background-active: #8a230e;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(26 11 9 / 88%);
+    --input-background: rgb(26 11 9 / 88%);
+
+    --scrollbar-thin-thumb: #b83418;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #b83418;
+    --scrollbar-auto-track: rgb(14 6 5 / 30%);
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #b83418;
+    --brand-experiment-600: #8a230e;
+}
+
+@shader background {
+    const FAR_MW: f32 = 100.0;
+    const TWO_PI_MW: f32 = 6.2831853;
+    const OBJ_SPACING_MW = vec3f(16.0, 4.0, 4.0);
+
+    struct MapOutMw {
+        dist: f32,
+        objId: vec4f,
+    }
+
+    struct TraceOutMw {
+        t: f32,
+        objId: vec4f,
+    }
+
+    fn r2Mw(a: f32) -> mat2x2<f32> {
+        let c = cos(a);
+        let s = sin(a);
+        return mat2x2<f32>(
+            vec2f(c, s),
+            vec2f(-s, c)
+        );
+    }
+
+    fn pathMw(t: f32) -> vec2f {
+        let a = sin(t * 0.11);
+        let b = cos(t * 0.14);
+        return vec2f((a * 2.0 / 2.0 - b * 1.5 / 2.0), b * 1.7 / 4.0 + a * 1.5 / 4.0);
+    }
+
+    fn sFractMw(xIn: f32, sf: f32) -> f32 {
+        let x = xIn - floor(xIn);
+        return min(x, (1.0 - x) * x * sf);
+    }
+
+    fn n3DMw(pIn: vec3f) -> f32 {
+        const s = vec3f(113.0, 57.0, 27.0);
+        let ip = floor(pIn);
+        var p = pIn - ip;
+        let baseDot = dot(ip, s);
+        let h0 = vec4f(0.0, s.yz, s.y + s.z) + vec4f(baseDot);
+        let h1 = h0 + vec4f(s.x);
+
+        p = p * p * p * (p * (p * vec3f(6.0) - vec3f(15.0)) + vec3f(10.0));
+
+        let r0 = fract(sin(h0) * vec4f(43758.5453));
+        let r1 = fract(sin(h1) * vec4f(43758.5453));
+        let hx = mix(r0, r1, vec4f(p.x));
+        let hy = mix(vec2f(hx.x, hx.y), vec2f(hx.z, hx.w), vec2f(p.y));
+        return mix(hy.x, hy.y, p.z);
+    }
+
+    fn smaxMw(a: f32, b: f32, s: f32) -> f32 {
+        let h = clamp(0.5 + 0.5 * (a - b) / s, 0.0, 1.0);
+        return mix(b, a, h) + h * (1.0 - h) * s;
+    }
+
+    fn n2DMw(pIn: vec2f) -> f32 {
+        let i = floor(pIn);
+        var p = pIn - i;
+        p = p * p * p * (p * p * vec2f(6.0) - p * vec2f(15.0) + vec2f(10.0));
+
+        let cellDot = dot(i, vec2f(1.0, 113.0));
+        let angles = vec4f(0.0, 1.0, 113.0, 114.0) + vec4f(cellDot);
+        let wrapped = angles - TWO_PI_MW * floor(angles / TWO_PI_MW);
+        let rnd = fract(sin(wrapped) * vec4f(43758.5453));
+
+        let gMat = mat2x2<f32>(
+            vec2f(rnd.x, rnd.y),
+            vec2f(rnd.z, rnd.w)
+        );
+        let cornerWeights = vec2f(1.0 - p.y, p.y);
+        let uvWeights = vec2f(1.0 - p.x, p.x);
+        return dot(gMat * cornerWeights, uvWeights);
+    }
+
+    fn fbmMw(p: vec2f) -> f32 {
+        return n2DMw(p) * 0.533 + n2DMw(p * 2.0) * 0.267 + n2DMw(p * 4.0) * 0.133 + n2DMw(p * 8.0) * 0.067;
+    }
+
+    fn triMw(x: vec2f) -> vec2f {
+        return abs(x - floor(x) - vec2f(0.5));
+    }
+
+    fn triSMw(x: vec2f) -> vec2f {
+        return cos(x * TWO_PI_MW) * vec2f(0.25) + vec2f(0.25);
+    }
+
+    fn h1Mw(p: vec2f) -> f32 {
+        return dot(triMw(p + triMw(p.yx * 0.5 + vec2f(0.25))), vec2f(1.0));
+    }
+
+    fn h1LowMw(p: vec2f) -> f32 {
+        return dot(triSMw(p + triSMw(p.yx * 0.5 + vec2f(0.25))), vec2f(1.0));
+    }
+
+    fn hMw(pIn: vec2f) -> f32 {
+        var p = pIn;
+        var ret: f32 = 0.0;
+        var m: f32 = 1.0;
+        var a: f32 = 1.0;
+        var s: f32 = 0.0;
+
+        ret += a * h1LowMw(p / m);
+        p = r2Mw(1.57 / 3.73) * p;
+        m *= -0.375;
+        s += a;
+        a *= 0.3;
+
+        for (var i: i32 = 1; i < 5; i++) {
+            ret += a * h1Mw(p / m);
+            p = r2Mw(1.57 / 3.73) * p;
+            m *= -0.375;
+            s += a;
+            a *= 0.3;
+        }
+
+        ret /= max(s, 0.0001);
+        return ret * 0.25 + ret * ret * ret * 0.75;
+    }
+
+    fn hLowMw(pIn: vec2f) -> f32 {
+        var p = pIn;
+        var ret: f32 = 0.0;
+        var m: f32 = 1.0;
+        var a: f32 = 1.0;
+        var s: f32 = 0.0;
+
+        for (var i: i32 = 0; i < 2; i++) {
+            ret += a * h1LowMw(p / m);
+            p = r2Mw(1.57 / 3.73) * p;
+            m *= -0.375;
+            s += a;
+            a *= 0.3;
+        }
+
+        ret /= max(s, 0.0001);
+        return ret * 0.25 + ret * ret * ret * 0.75;
+    }
+
+    fn surfaceFuncMw(q: vec3f) -> f32 {
+        var sf = hMw(q.xz / 20.0);
+        sf -= smaxMw(1.4 - q.x * q.x * 0.5, 0.0, 1.0) * 0.12;
+        return (0.5 - sf) * 5.0;
+    }
+
+    fn surfaceFuncCamMw(q: vec3f) -> f32 {
+        var sf = hLowMw(q.xz / 20.0);
+        sf -= smaxMw(1.4 - q.x * q.x * 0.5, 0.0, 1.0) * 0.12;
+        return (0.5 - sf) * 3.0;
+    }
+
+    fn distTMw(pIn: vec2f) -> f32 {
+        let p = abs(pIn);
+        return (p.x + p.y) * 0.7071;
+    }
+
+    fn distPMw(pIn: vec2f) -> f32 {
+        let p = abs(pIn);
+        return max((p.x + p.y) * 0.7071 - 0.06, max(p.x, p.y));
+    }
+
+    fn objectsMw(pIn: vec3f) -> f32 {
+        var p = pIn;
+        p = vec3f(p.x + OBJ_SPACING_MW.x * 0.5, p.y, p.z + OBJ_SPACING_MW.z * 0.5);
+
+        let ip = floor(p / OBJ_SPACING_MW) * OBJ_SPACING_MW;
+        let xzRep = vec2f(p.x, p.z - ip.z) - OBJ_SPACING_MW.xz * 0.5;
+        p = vec3f(xzRep.x, p.y, xzRep.y);
+
+        let sf = surfaceFuncMw(ip);
+        p.y += sf - 1.8;
+
+        let rotXy = r2Mw(OBJ_SPACING_MW.z / 16.0 - ip.z / 16.0) * p.xy;
+        p = vec3f(rotXy.x, rotXy.y, p.z);
+
+        const sz: f32 = 1.8;
+        const th: f32 = 0.5;
+
+        p = vec3f(distTMw(p.xy) - sz, p.z, p.z);
+        return distPMw(p.xz) - th * 0.5;
+    }
+
+    fn mapMw(pIn: vec3f) -> MapOutMw {
+        let pathOff = pathMw(pIn.z);
+        let p = vec3f(pIn.x - pathOff.x, pIn.y - pathOff.y, pIn.z);
+
+        let sf = surfaceFuncMw(p);
+        let terr = p.y + sf;
+        let obj = objectsMw(p);
+        let ids = vec4f(terr, obj, 0.0, 0.0);
+        return MapOutMw(min(terr, obj), ids);
+    }
+
+    fn traceMw(ro: vec3f, rd: vec3f, maxSteps: i32, stepScale: f32) -> TraceOutMw {
+        var t: f32 = 0.0;
+        var outIds = vec4f(0.0);
+        var marching = true;
+
+        for (var i: i32 = 0; i < maxSteps; i++) {
+            if (marching) {
+                let hit = mapMw(ro + rd * t);
+                outIds = hit.objId;
+                let d = hit.dist;
+
+                if (abs(d) < 0.001 * (t * 0.1 + 1.0) || t > FAR_MW) {
+                    marching = false;
+                } else {
+                    t += d * stepScale;
+                }
+            }
+        }
+
+        return TraceOutMw(min(t, FAR_MW), outIds);
+    }
+
+    fn bumpSurf3DMw(p: vec3f, t: f32, svObjId: f32) -> f32 {
+        var c: f32 = 0.0;
+        if (svObjId == 0.0) {
+            let c0 = (1.0 - fbmMw(p.xz * 8.0)) / 3.0;
+            c = c0;
+        }
+        return c / (1.0 + t * t * 3.0);
+    }
+
+    fn doBumpMapMw(p: vec3f, nor: vec3f, bumpFactor: f32, t: f32, svObjId: f32) -> vec3f {
+        const e = vec2f(0.001, 0.0);
+        let refVal = bumpSurf3DMw(p, t, svObjId);
+        var grad = (vec3f(
+            bumpSurf3DMw(p - e.xyy, t, svObjId),
+            bumpSurf3DMw(p - e.yxy, t, svObjId),
+            bumpSurf3DMw(p - e.yyx, t, svObjId)
+        ) - vec3f(refVal)) / e.x;
+
+        grad -= nor * vec3f(dot(nor, grad));
+        let nOut = nor + grad * vec3f(bumpFactor);
+        let len = length(nOut);
+        return select(nOut / max(len, 0.00001), nor, len < 0.00001);
+    }
+
+    fn softShadowMw(ro: vec3f, lp: vec3f, k: f32, t: f32) -> f32 {
+        const maxIterationsShad: i32 = 32;
+        let rdVec = lp - ro;
+        var shade: f32 = 1.0;
+        var dist: f32 = 0.0015;
+        let endDist = max(length(rdVec), 0.0001);
+        let rd = rdVec / endDist;
+        var marching = true;
+
+        for (var i: i32 = 0; i < maxIterationsShad; i++) {
+            if (marching) {
+                let hVal = mapMw(ro + rd * dist).dist;
+                shade = min(shade, k * hVal / max(dist, 0.0001));
+                dist += clamp(hVal, 0.05, 0.5);
+                if (hVal < 0.0 || dist > endDist) {
+                    marching = false;
+                }
+            }
+        }
+
+        return min(max(shade, 0.0) + 0.2, 1.0);
+    }
+
+    fn getNormalMw(p: vec3f) -> vec3f {
+        const e = vec2f(0.001, 0.0);
+        let grad = vec3f(
+            mapMw(p + e.xyy).dist - mapMw(p - e.xyy).dist,
+            mapMw(p + e.yxy).dist - mapMw(p - e.yxy).dist,
+            mapMw(p + e.yyx).dist - mapMw(p - e.yyx).dist
+        );
+        let len = length(grad);
+        return select(grad / max(len, 0.00001), vec3f(0.0, 1.0, 0.0), len < 0.00001);
+    }
+
+    fn getSkyMw(ro: vec3f, rdIn: vec3f, lp: vec3f, iTime: f32) -> vec3f {
+        var sky = max(mix(vec3f(1.0, 0.7, 0.6), vec3f(0.7, 0.9, 1.5), vec3f(rdIn.y)) / vec3f(4.0), vec3f(0.0));
+        sky = pow(sky, vec3f(1.25)) * vec3f(1.25);
+        sky = mix(sky, vec3f(1.0, 0.1, 0.05), vec3f((1.0 - smoothstep(-0.1, 0.25, rdIn.y)) * 0.3));
+
+        let sun = max(dot(normalize(lp - ro), rdIn), 0.0);
+        sky = mix(sky, vec3f(1.0, 0.7, 0.6) * vec3f(0.9), vec3f(pow(sun, 6.0)));
+        sky = mix(sky, vec3f(1.0, 0.9, 0.8) * vec3f(1.2), vec3f(pow(sun, 32.0)));
+
+        var rd = rdIn;
+        rd = normalize(vec3f(rd.xy, rd.z * (1.0 + length(rd.xy) * 0.25)));
+
+        const cloudPlane: f32 = 1e5;
+        let denom = rd.y + 0.15;
+        if (abs(denom) > 0.0001) {
+            let tt = (cloudPlane - ro.y - 0.15) / denom;
+            if (tt > 0.0) {
+                let cloudUv = (ro + rd * vec3f(tt)).xz;
+                let cl = fbmMw(1.5 * cloudUv / cloudPlane);
+                let skyMask = smoothstep(0.475, 0.575, rd.y * 0.5 + 0.5);
+                sky = mix(sky, vec3f(1.0, 0.9, 0.85), vec3f(smoothstep(0.3, 0.95, cl) * skyMask * 0.5));
+                sky = mix(sky, vec3f(0.0), vec3f(smoothstep(0.0, 0.95, cl) * fbmMw(7.0 * cloudUv / cloudPlane) * skyMask * 0.3));
+            }
+        }
+
+        let spkPos = (ro + rd * vec3f(FAR_MW)) + vec3f(0.0, 0.0, iTime);
+        var st = n3DMw(spkPos) * 0.66 + n3DMw(spkPos * 2.0) * 0.34;
+        st = smoothstep(0.1, 0.9, st);
+        sky = mix(sky, vec3f(0.7, 0.9, 1.0), vec3f((1.0 - sqrt(max(st, 0.0))) * 0.05));
+
+        return sky;
+    }
+
+    fn getObjectColorMw(pIn: vec3f, n: vec3f, svObjId: f32, oSvObjId: vec4f) -> vec3f {
+        let pOff = pathMw(pIn.z);
+        let p = vec3f(pIn.x - pOff.x, pIn.y - pOff.y, pIn.z);
+
+        var tx0 = vec3f(0.0);
+        var tx1 = vec3f(0.0);
+
+        let bordTx0Tx1 = oSvObjId.x - oSvObjId.y;
+        const bordW: f32 = 0.075;
+
+        if (svObjId == 0.0 || abs(bordTx0Tx1) < bordW) {
+            let q = p.xz;
+            var c = n2DMw(q) * 0.6 + n2DMw(q * 3.0) * 0.3 + n2DMw(q * 9.0) * 0.1;
+            c = c * c * 0.7 + sFractMw(c * 4.0, 12.0) * 0.3;
+            c = c * 0.9 + 0.2;
+
+            tx0 = mix(vec3f(1.0, 0.3, 0.2), vec3f(1.0, 0.35, 0.25), vec3f(n2DMw(q * 6.0))) * vec3f(c);
+
+            var c2 = n2DMw(q * 20.0) * 0.66 + n2DMw(q * 40.0) * 0.34;
+            c2 = smoothstep(0.1, 0.6, c2 * c2);
+
+            tx0 = mix(tx0 * vec3f(0.65, 0.8, 1.2), tx0, abs(n));
+            tx0 = mix(tx0, vec3f(0.0), vec3f(c2 * 0.4));
+        }
+
+        if (svObjId == 1.0 || abs(bordTx0Tx1) < bordW) {
+            tx1 = vec3f(0.08, 0.1, 0.12);
+        }
+
+        return mix(tx0, tx1, vec3f(smoothstep(-bordW, bordW, bordTx0Tx1)));
+    }
+
+    fn doColorMw(ro: vec3f, sp: vec3f, rd: vec3f, sn: vec3f, lp: vec3f, ao: f32, t: f32, svObjId: f32, oSvObjId: vec4f, iTime: f32) -> vec3f {
+        var sceneCol = vec3f(0.0);
+
+        if (t < FAR_MW) {
+            let ldVec = lp - sp;
+            let lDist = max(length(ldVec), 0.001);
+            let ld = ldVec / lDist;
+
+            let atten = 1.5 / (1.0 + lDist * 0.001 + lDist * lDist * 0.0001);
+
+            var diff = max(dot(ld, sn), 0.0);
+            let spec = pow(max(dot(reflect(-ld, sn), -rd), 0.0), 32.0);
+            let fres = clamp(1.0 + dot(rd, sn), 0.0, 1.0);
+
+            if (svObjId == 1.0) {
+                diff *= diff * 2.0;
+            }
+
+            let objCol = getObjectColorMw(sp, sn, svObjId, oSvObjId);
+            sceneCol = objCol * (vec3f(diff + 0.35) + vec3f(0.5, 0.7, 1.0) * vec3f(spec));
+            sceneCol *= vec3f(atten);
+        }
+
+        let sky = getSkyMw(ro, rd, lp, iTime);
+        return mix(sceneCol, sky, vec3f(smoothstep(0.0, 0.95, t / FAR_MW)));
+    }
+
+    fn calculateAOMw(pos: vec3f, nor: vec3f) -> f32 {
+        var sca: f32 = 2.0;
+        var occ: f32 = 0.0;
+        for (var i: i32 = 0; i < 5; i++) {
+            let hr = 0.01 + f32(i) * 0.5 / 4.0;
+            let dd = mapMw(nor * vec3f(hr) + pos).dist;
+            occ += (hr - dd) * sca;
+            sca *= 0.7;
+        }
+        return clamp(1.0 - occ, 0.0, 1.0);
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        var uv = (fragCoord - res * 0.5) / res.y;
+
+        var ro = vec3f(0.0, 1.25, iTime * 2.0);
+        var lk = ro + vec3f(0.0, 0.0, 0.5);
+        var lp = ro + vec3f(-20.0, 30.0, 60.0);
+
+        let roPath = pathMw(ro.z);
+        let lkPath = pathMw(lk.z);
+        let lpPath = pathMw(lp.z);
+        ro = vec3f(ro.x + roPath.x, ro.y + roPath.y, ro.z);
+        lk = vec3f(lk.x + lkPath.x, lk.y + lkPath.y, lk.z);
+        lp = vec3f(lp.x + lpPath.x, lp.y + lpPath.y, lp.z);
+
+        ro.y -= surfaceFuncCamMw(ro);
+        lk.y -= surfaceFuncCamMw(lk);
+
+        const fov: f32 = 3.14159 / 2.0;
+        let forward = normalize(lk - ro);
+        let right = normalize(vec3f(forward.z, 0.0, -forward.x));
+        let up = cross(forward, right);
+
+        let rdRaw = forward + vec3f(fov * uv.x) * right + vec3f(fov * uv.y) * up;
+        let rd = normalize(vec3f(rdRaw.xy, rdRaw.z - length(rdRaw.xy) * 0.15));
+
+        let firstHit = traceMw(ro, rd, 80, 0.866);
+        var t = firstHit.t;
+        let firstIds = firstHit.objId;
+        var oSvObj = firstIds;
+        var svObj = select(1.0, 0.0, firstIds.x < firstIds.y);
+
+        let sp = ro + rd * vec3f(t);
+        var sn = getNormalMw(sp);
+        sn = doBumpMapMw(sp, sn, 0.2, t / FAR_MW, svObj);
+
+        let shBase = softShadowMw(sp + sn * vec3f(0.002), lp, 12.0, t);
+        let ao = calculateAOMw(sp, sn);
+        let sh = (shBase + ao * 0.3) * ao;
+
+        var sceneColor = doColorMw(ro, sp, rd, sn, lp, ao, t, svObj, oSvObj, iTime);
+
+        var refl = reflect(rd, sn);
+        let bordTx0Tx1 = firstIds.x - firstIds.y;
+        const bordW: f32 = 0.075;
+        let blendFactor = smoothstep(-bordW * 0.5, bordW * 0.5, bordTx0Tx1);
+
+        if ((svObj == 1.0 || abs(bordTx0Tx1) < bordW) && t < FAR_MW) {
+            let refHit = traceMw(sp + refl * vec3f(0.002), refl, 56, 0.9);
+            let refT = refHit.t;
+            let refIds = refHit.objId;
+            let refSvObj = select(1.0, 0.0, refIds.x < refIds.y);
+
+            let refSp = sp + refl * vec3f(refT);
+            let refNrm = getNormalMw(refSp);
+
+            let reflColor = doColorMw(sp, refSp, refl, refNrm, lp, 1.0, refT, refSvObj, refIds, iTime);
+            sceneColor = mix(sceneColor, sceneColor + reflColor * vec3f(1.33), vec3f(blendFactor));
+
+            if (refSvObj == 1.0 && refT < FAR_MW) {
+                refl = reflect(refl, refNrm);
+                let sky2 = getSkyMw(ro, refl, lp, iTime);
+                sceneColor = mix(
+                    sceneColor,
+                    sceneColor * vec3f(0.7) + sceneColor * sky2 * vec3f(5.75, 5.0, 4.25),
+                    vec3f(blendFactor)
+                );
+            }
+        }
+
+        sceneColor *= vec3f(sh);
+
+        let screenUv = fragCoord / res;
+        let vigRaw = 16.0 * screenUv.x * screenUv.y * (1.0 - screenUv.x) * (1.0 - screenUv.y);
+        let vig = pow(max(vigRaw, 0.0), 0.0625) * 0.5 + 0.5;
+        sceneColor *= vec3f(vig);
+
+        return vec4f(sqrt(max(sceneColor, vec3f(0.0))), 1.0);
+    }
+}
