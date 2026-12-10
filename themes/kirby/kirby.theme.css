@@ -1,0 +1,360 @@
+/**
+ * @name Kirby
+ * @description 3D Kirby character with shoes, mouth, tongue, cute glowing eyes, floor bounce light and drifting stars.
+ * @author Toxin.Zero
+ * @tags games, pastel
+ * @version 1.2.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(32 14 22 / 26%);
+    --bg-secondary: rgb(32 14 22 / 18%);
+    --bg-primary: rgb(22 9 15 / 12%);
+
+    --bg-elevated: rgb(46 20 32 / 95%);
+    --modal-background: rgb(34 14 24 / 97%);
+
+    --accent-color: #ff69a8;
+
+    --text-normal: #fff2f8;
+    --text-muted: #e6b8ce;
+
+    --ui-border-color: rgb(255 105 168 / 28%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: rgb(38 16 26 / 16%);
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(255 105 168 / 14%);
+    --background-modifier-active: rgb(255 105 168 / 22%);
+    --background-modifier-selected: rgb(255 105 168 / 28%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #e6b8ce;
+    --text-link: #ff8ec0;
+
+    --channels-default: #e6b8ce;
+    --channel-icon: #cc8ca8;
+
+    --interactive-normal: #f7d9e7;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff8ec0;
+    --interactive-muted: #946379;
+
+    --button-filled-brand-background: #d1387a;
+    --button-filled-brand-background-hover: #eb498f;
+    --button-filled-brand-background-active: #a3255b;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #d1387a;
+    --control-primary-background-hover: #eb498f;
+    --control-primary-background-active: #a3255b;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(36 15 25 / 88%);
+    --input-background: rgb(36 15 25 / 88%);
+
+    --scrollbar-thin-thumb: #d1387a;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #d1387a;
+    --scrollbar-auto-track: rgb(20 8 14 / 30%);
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #d1387a;
+    --brand-experiment-600: #a3255b;
+}
+
+@shader background {
+    const CAM_PULLBACK_KB: f32 = 0.85;
+
+    fn modPosKb(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn sminKb(a: f32, b: f32, k: f32) -> f32 {
+        let h = clamp(0.5 + 0.5 * (b - a) / max(k, 0.00001), 0.0, 1.0);
+        return mix(b, a, h) - k * h * (1.0 - h);
+    }
+
+    fn smaxKb(a: f32, b: f32, k: f32) -> f32 {
+        return -sminKb(-a, -b, k);
+    }
+
+    // GLSL mat2(cos(a), sin(a), -sin(a), cos(a)) has columns (cos, -sin) and (sin, cos)
+    fn rot2Kb(a: f32, v: vec2f) -> vec2f {
+        let c = cos(a);
+        let s = sin(a);
+        return vec2f(c * v.x + s * v.y, -s * v.x + c * v.y);
+    }
+
+    // GLSL mat2(cos(a), sin(a), sin(a), -cos(a)) has columns (cos, sin) and (sin, -cos)
+    fn rotCameraXzKb(a: f32, v: vec2f) -> vec2f {
+        let c = cos(a);
+        let s = sin(a);
+        return vec2f(c * v.x + s * v.y, s * v.x - c * v.y);
+    }
+
+    fn shoesDistKb(pIn: vec3f) -> f32 {
+        var p = pIn;
+        var d: f32 = 10000.0;
+
+        p.y -= 1.5;
+
+        // right shoe
+        var op = p;
+        p -= vec3f(-0.5, -0.6, -0.9);
+        let yzRight = rot2Kb(-0.7, p.yz);
+        p = vec3f(p.x, yzRight.x, yzRight.y);
+        let xzRight = rot2Kb(0.1, p.xz);
+        p = vec3f(xzRight.x, p.y, xzRight.y);
+        let rightShoe = -sminKb(p.y, -(length(p * vec3f(1.6, 1.0, 1.0)) - 0.64), 0.2);
+        d = min(d, rightShoe);
+
+        // left shoe
+        p = op;
+        p -= vec3f(0.55, -0.8, 0.4);
+        p.x = -p.x;
+        let yzLeft = rot2Kb(1.4, p.yz);
+        p = vec3f(p.x, yzLeft.x, yzLeft.y);
+        let leftShoe = -sminKb(p.y, -(length(p * vec3f(1.6, 1.0, 1.0)) - 0.73), 0.2);
+        d = min(d, leftShoe);
+
+        return d;
+    }
+
+    fn sceneDistKb(pIn: vec3f) -> f32 {
+        var p = pIn;
+        var d = shoesDistKb(p);
+
+        d = min(d, p.y);
+        p.y -= 1.5;
+
+        // torso
+        d = min(d, length(p) - 1.0);
+
+        // left arm
+        var op = p;
+        p -= vec3f(0.66, 0.7, 0.0);
+        let xzArm = rot2Kb(-0.1, p.xz);
+        p = vec3f(xzArm.x, p.y, xzArm.y);
+        d = sminKb(d, length(p * vec3f(1.8, 1.0, 1.0)) - 0.58, 0.07);
+
+        // right arm
+        p = op;
+        p -= vec3f(-0.75, 0.2, 0.0);
+        d = sminKb(d, length(p * vec3f(1.0, 1.5, 1.0)) - 0.54, 0.03);
+
+        // mouth
+        p = op;
+        p.y -= 0.11;
+        var md = smaxKb(
+            p.z + 0.84,
+            smaxKb(
+                smaxKb(p.x - 0.2, p.y - 0.075, 0.2),
+                dot(p, vec3f(0.7071, -0.7071, 0.0)) - 0.1,
+                0.08
+            ),
+            0.04
+        );
+        p.x = -p.x;
+        md = smaxKb(
+            md,
+            smaxKb(
+                p.z + 0.84,
+                smaxKb(
+                    smaxKb(p.x - 0.2, p.y - 0.075, 0.2),
+                    dot(p, vec3f(0.7071, -0.7071, 0.0)) - 0.1,
+                    0.08
+                ),
+                0.01
+            ),
+            0.13
+        );
+        d = smaxKb(d, -md, 0.012);
+
+        // tongue
+        d = sminKb(d, length(op - vec3f(0.0, 0.03, -0.75)) - 0.16, 0.01);
+
+        return min(d, 10.0);
+    }
+
+    fn sceneNormKb(p: vec3f) -> vec3f {
+        const e: f32 = 0.001;
+        let grad = vec3f(
+            sceneDistKb(p + vec3f(e, 0.0, 0.0)) - sceneDistKb(p - vec3f(e, 0.0, 0.0)),
+            sceneDistKb(p + vec3f(0.0, e, 0.0)) - sceneDistKb(p - vec3f(0.0, e, 0.0)),
+            sceneDistKb(p + vec3f(0.0, 0.0, e)) - sceneDistKb(p - vec3f(0.0, 0.0, e))
+        );
+        let len = length(grad);
+        return select(grad / max(len, 0.00001), vec3f(0.0, 1.0, 0.0), len < 0.00001);
+    }
+
+    fn ambientOcclusionKb(p: vec3f, n: vec3f) -> f32 {
+        const steps: i32 = 4;
+        const delta: f32 = 0.15;
+        var a: f32 = 0.0;
+        var weight: f32 = 4.0;
+
+        for (var i: i32 = 1; i <= steps; i++) {
+            let d = (f32(i) / f32(steps)) * delta;
+            a += weight * (d - sceneDistKb(p + n * vec3f(d)));
+            weight *= 0.5;
+        }
+
+        return clamp(1.0 - a, 0.0, 1.0);
+    }
+
+    fn cos2Kb(x: f32) -> f32 {
+        return cos(x - sin(x) / 3.0);
+    }
+
+    fn starShapeKb(p: vec2f, iTime: f32) -> f32 {
+        let a = atan2(p.y, p.x) + iTime / 3.0;
+        let l = pow(max(length(p), 0.0001), 0.8);
+        let edge = (3.0 - cos2Kb(a * 10.0)) * 0.02;
+        return 1.0 - smoothstep(0.0, max(edge, 0.0001), l - 0.5 + cos2Kb(a * 5.0) * 0.1);
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let uv = fragCoord / res;
+        let an = cos(iTime) * 0.1;
+
+        var ot = uv * 2.0 - vec2f(1.0);
+        ot.y *= res.y / res.x;
+
+        var ro = vec3f(0.0, 1.4, 4.0 + CAM_PULLBACK_KB);
+        var rd = normalize(vec3f(ot.xy, -1.3));
+
+        let rdXz = rotCameraXzKb(an, rd.xz);
+        rd = normalize(vec3f(rdXz.x, rd.y, rdXz.y));
+
+        let roXz = rotCameraXzKb(an, ro.xz);
+        ro = vec3f(roXz.x, ro.y, roXz.y);
+
+        // primary ray
+        var t: f32 = 0.0;
+        var d: f32 = 0.0;
+        var primaryActive = true;
+        for (var i: i32 = 0; i < 80; i++) {
+            if (primaryActive) {
+                d = sceneDistKb(ro + rd * vec3f(t));
+                if (d < 0.0001 || t > 10.0) {
+                    primaryActive = false;
+                } else {
+                    t += d * 0.9;
+                }
+            }
+        }
+        t = min(t, 10.0);
+
+        // shadow ray
+        let rp = ro + rd * vec3f(t);
+        let n = sceneNormKb(rp);
+        var st: f32 = 0.005;
+        let ld = normalize(vec3f(2.0, 4.0, -4.0));
+        var shadowActive = true;
+        for (var i: i32 = 0; i < 20; i++) {
+            if (shadowActive) {
+                d = sceneDistKb(rp + ld * vec3f(st));
+                if (d < 0.00001 || st > 5.0) {
+                    shadowActive = false;
+                } else {
+                    st += d * 2.0;
+                }
+            }
+        }
+
+        // ambient occlusion and shadowing
+        var ao = vec3f(ambientOcclusionKb(rp, n));
+        let shad = mix(0.85, 1.0, step(5.0, st));
+        ao *= vec3f(mix(0.3, 1.0, 0.5 + 0.5 * n.y));
+
+        // soft floor shadow
+        if (rp.y < 0.001) {
+            let floorShadowTint = mix(mix(vec3f(1.0, 0.5, 0.7), vec3f(1.0), vec3f(0.4)) * vec3f(0.6), vec3f(1.0), vec3f(smoothstep(0.0, 1.6, length(rp.xz))));
+            ao *= floorShadowTint;
+        }
+
+        var diff = vec3f(1.0);
+        var emit = vec3f(0.0);
+
+        // skin
+        diff *= vec3f(1.15, 0.3, 0.41) * vec3f(1.4);
+        diff += vec3f(0.4 * mix(1.0, 0.0, smoothstep(0.0, 1.0, length(rp.xy - vec2f(0.0, 1.9)))));
+        diff += vec3f(0.5 * mix(1.0, 0.0, smoothstep(0.0, 0.5, length(rp.xy - vec2f(0.7, 2.5)))));
+        diff += vec3f(0.36 * mix(1.0, 0.0, smoothstep(0.0, 0.5, length(rp.xy - vec2f(-1.1, 1.8)))));
+
+        if (rp.y < 0.001) {
+            diff = vec3f(0.6, 1.0, 0.6);
+        }
+
+        // mouth
+        diff *= mix(vec3f(1.0, 0.3, 0.2), vec3f(1.0), vec3f(smoothstep(0.97, 0.99, length(rp - vec3f(0.0, 1.5, 0.0)))));
+
+        // shoes
+        let shoeMask = smoothstep(0.0, 0.01, shoesDistKb(rp));
+        diff = mix(vec3f(1.0, 0.05, 0.1), diff, vec3f(shoeMask));
+        diff += vec3f(0.2 * mix(1.0, 0.0, smoothstep(0.0, 0.2, length(rp.xy - vec2f(-0.5, 1.4)))));
+        diff += vec3f(0.12 * mix(1.0, 0.0, smoothstep(0.0, 0.25, length(rp.xy - vec2f(0.57, 0.3)))));
+
+        // bounce light from the floor
+        diff += vec3f(0.25, 1.0, 0.25) * vec3f(smoothstep(-0.3, 1.7, -rp.y + 1.0) * max(0.0, -n.y) * 0.7);
+
+        var mirPos = rp;
+        mirPos.y -= 1.5;
+        mirPos.x = abs(mirPos.x);
+
+        // blushes
+        diff *= mix(vec3f(1.0, 0.5, 0.5), vec3f(1.0), vec3f(smoothstep(0.1, 0.15, length((mirPos.xy - vec2f(0.4, 0.2)) * vec2f(1.0, 1.65)))));
+
+        let eyeBase = (mirPos.xy - vec2f(0.16, 0.45)) * vec2f(0.9);
+        let eyeDeformed = vec2f(eyeBase.x, pow(max(abs(eyeBase.y), 0.0001), 1.4) * sign(eyeBase.y));
+
+        // eye outline
+        diff *= vec3f(smoothstep(0.058, 0.067, length(eyeDeformed * vec2f(0.9, 0.52))));
+
+        // eye reflections
+        let reflCoord = vec2f(eyeBase.x, eyeBase.y + 0.08 - pow(abs(eyeBase.x), 2.0) * 16.0);
+        let reflMask = 1.0 - smoothstep(0.03, 0.036, length(reflCoord * vec2f(0.7, 0.3)));
+        emit += vec3f(0.1, 0.5, 1.0) * vec3f(reflMask * max(0.0, -reflCoord.y) * 10.0);
+
+        // eye highlights
+        let hlCoord = vec2f(eyeBase.x, eyeBase.y - 0.12);
+        let hlMask = 1.0 - smoothstep(0.03, 0.04, length(hlCoord * vec2f(1.0, 0.48)));
+        emit += vec3f(1.0) * vec3f(hlMask);
+
+        // fresnel
+        let fres = pow(clamp(1.0 - dot(-rd, n), 0.0, 0.9), 4.0) * 0.5;
+        diff += vec3f(fres);
+
+        // background and floor fade
+        let backgBase = vec3f(1.15, 0.3, 0.41) * vec3f(0.9);
+        var starUv = ot;
+        starUv.x += 0.6 + iTime / 50.0;
+        starUv.y += cos(floor(starUv.x * 2.0) * 3.0) * 0.1 + 0.2;
+        starUv.x = modPosKb(starUv.x, 0.5) - 0.25;
+
+        let starFactor = 0.1 * starShapeKb((starUv - vec2f(0.0, 0.6)) * vec2f(8.0), iTime) * smoothstep(9.0, 10.0, t);
+        let backg = mix(backgBase, vec3f(1.0, 1.0, 0.5), vec3f(starFactor));
+        diff = mix(diff, backg, vec3f(smoothstep(0.9, 10.0, t)));
+
+        var outRgb = mix(vec3f(0.15, 0.0, 0.0), vec3f(1.0), ao) * vec3f(shad) * diff * vec3f(1.1);
+        outRgb += emit;
+        outRgb = pow(max(outRgb, vec3f(0.0)), vec3f(1.0 / 2.4));
+
+        return vec4f(outRgb, 1.0);
+    }
+}
