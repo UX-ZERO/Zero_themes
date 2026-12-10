@@ -1,0 +1,478 @@
+/**
+ * @name DUNE
+ * @description Procedural desert dunes with rippled sand bump mapping, soft shadows, ambient occlusion, sky clouds and volumetric mist.
+ * @author Toxin.Zero
+ * @tags nature
+ * @version 2.0.1
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(18 14 10 / 28%);
+    --bg-secondary: rgb(18 14 10 / 20%);
+    --bg-primary: rgb(14 10 7 / 15%);
+
+    --bg-elevated: rgb(28 22 16 / 96%);
+    --modal-background: rgb(21 16 12 / 98%);
+
+    --accent-color: #f0b26a;
+
+    --text-normal: #fcf6ee;
+    --text-muted: #d6c3ab;
+
+    --ui-border-color: rgb(240 178 106 / 24%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: #18120c;
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(240 178 106 / 12%);
+    --background-modifier-active: rgb(240 178 106 / 19%);
+    --background-modifier-selected: rgb(240 178 106 / 24%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #d6c3ab;
+    --text-link: #ffc988;
+
+    --channels-default: #d6c3ab;
+    --channel-icon: #b39b7d;
+
+    --interactive-normal: #ebd9c3;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ffc988;
+    --interactive-muted: #7d6b56;
+
+    --button-filled-brand-background: #b87328;
+    --button-filled-brand-background-hover: #d48835;
+    --button-filled-brand-background-active: #824e16;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #b87328;
+    --control-primary-background-hover: #d48835;
+    --control-primary-background-active: #824e16;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(22 17 12 / 90%);
+    --input-background: rgb(22 17 12 / 90%);
+
+    --scrollbar-thin-thumb: #a66620;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #a66620;
+    --scrollbar-auto-track: #0e0b08;
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #b87328;
+    --brand-experiment-600: #824e16;
+}
+
+@shader background {
+    const FAR_DIST: f32 = 80.0;
+
+    fn rot2(a: f32) -> mat2x2<f32> {
+        let c = cos(a);
+        let s = sin(a);
+        return mat2x2<f32>(
+            vec2f(c, s),
+            vec2f(-s, c)
+        );
+    }
+
+    fn hash31Dune(p: vec3f) -> f32 {
+        return fract(sin(dot(p, vec3f(21.71, 157.97, 113.43))) * 45758.5453);
+    }
+
+    fn hash22Dune(p: vec2f) -> vec2f {
+        let n = sin(dot(p, vec2f(113.0, 1.0)));
+        let raw = fract(vec2f(2097152.0, 262144.0) * n) * 2.0 - vec2f(1.0);
+        return raw;
+    }
+
+    fn gradN2D(fIn: vec2f) -> f32 {
+        const e = vec2f(0.0, 1.0);
+        let p = floor(fIn);
+        let f = fIn - p;
+        let w = f * f * (vec2f(3.0) - 2.0 * f);
+
+        let d00 = dot(hash22Dune(p + e.xx), f - e.xx);
+        let d10 = dot(hash22Dune(p + e.yx), f - e.yx);
+        let d01 = dot(hash22Dune(p + e.xy), f - e.xy);
+        let d11 = dot(hash22Dune(p + e.yy), f - e.yy);
+
+        let c = mix(mix(d00, d10, w.x), mix(d01, d11, w.x), w.y);
+        return c * 0.5 + 0.5;
+    }
+
+    fn gradFBm2D(p: vec2f) -> f32 {
+        return gradN2D(p) * 0.57 + gradN2D(p * 2.0) * 0.28 + gradN2D(p * 4.0) * 0.15;
+    }
+
+    fn n2D(pIn: vec2f) -> f32 {
+        let i = floor(pIn);
+        var p = pIn - i;
+        p = p * p * (vec2f(3.0) - p * 2.0);
+
+        let baseId = dot(i, vec2f(1.0, 113.0));
+        let hVec = vec4f(0.0, 1.0, 113.0, 114.0) + vec4f(baseId);
+        let wrapped = hVec - 6.2831853 * floor(hVec / 6.2831853);
+        let rnd4 = fract(sin(wrapped) * 43758.5453);
+
+        let m = mat2x2<f32>(
+            vec2f(rnd4.x, rnd4.y),
+            vec2f(rnd4.z, rnd4.w)
+        );
+        let weights = m * vec2f(1.0 - p.y, p.y);
+        return dot(weights, vec2f(1.0 - p.x, p.x));
+    }
+
+    fn n3D(pIn: vec3f) -> f32 {
+        const s = vec3f(113.0, 157.0, 1.0);
+        let ip = floor(pIn);
+        var p = pIn - ip;
+        let hBase = vec4f(0.0, s.yz, s.y + s.z) + vec4f(dot(ip, s));
+        p = p * p * (vec3f(3.0) - 2.0 * p);
+
+        let h0 = fract(sin(hBase) * 43758.5453);
+        let h1 = fract(sin(hBase + vec4f(s.x)) * 43758.5453);
+        let hx = mix(h0, h1, vec4f(p.x));
+        let hy = mix(hx.xz, hx.yw, vec2f(p.y));
+        return mix(hy.x, hy.y, p.z);
+    }
+
+    fn gradWave(xIn: f32, offs: f32) -> f32 {
+        let phase = xIn / 6.283 + offs - 0.25;
+        let tri = abs(phase - floor(phase) - 0.5) * 2.0;
+        let x2 = clamp(tri * tri * (-1.0 + 2.0 * tri), 0.0, 1.0);
+        let sm = tri * tri * (3.0 - 2.0 * tri);
+        return mix(sm, x2, 0.15);
+    }
+
+    fn sandLayer(p: vec2f) -> f32 {
+        var q1 = rot2(3.14159 / 18.0) * p;
+        q1 = vec2f(q1.x, q1.y + (gradN2D(q1 * 18.0) - 0.5) * 0.05);
+        let grad1 = gradWave(q1.y * 80.0, 0.0);
+
+        var q2 = rot2(-3.14159 / 20.0) * p;
+        q2 = vec2f(q2.x, q2.y + (gradN2D(q2 * 12.0) - 0.5) * 0.05);
+        let grad2 = gradWave(q2.y * 80.0, 0.5);
+
+        let qm = rot2(3.14159 / 4.0) * p;
+        let a2 = dot(sin(qm * 12.0 - cos(qm.yx * 12.0)), vec2f(0.25)) + 0.5;
+        let a1 = 1.0 - a2;
+        return 1.0 - (1.0 - grad1 * a1) * (1.0 - grad2 * a2);
+    }
+
+    fn sandHeight(pIn: vec2f, gT: f32) -> f32 {
+        let p = vec2f(pIn.y - pIn.x, pIn.x + pIn.y) * 0.7071 / 4.0;
+        var c1 = sandLayer(p);
+        let q = rot2(3.14159 / 12.0) * p;
+        let c2 = sandLayer(q * 1.25);
+        c1 = mix(c1, c2, smoothstep(0.1, 0.9, gradN2D(p * vec2f(4.0))));
+        return c1 / (1.0 + gT * gT * 0.015);
+    }
+
+    fn dunePath(z: f32) -> vec2f {
+        return vec2f(4.0 * sin(z * 0.1), 0.0);
+    }
+
+    fn surfFunc(pIn: vec3f) -> f32 {
+        let p = pIn / 2.5;
+        let layer1Raw = n2D(p.xz * 0.2) * 2.0 - 0.5;
+        let layer1 = smoothstep(0.0, 1.05, layer1Raw);
+
+        let layer2Raw = n2D(p.xz * 0.275);
+        let tri2 = 1.0 - abs(layer2Raw - 0.5) * 2.0;
+        let layer2 = smoothstep(0.2, 1.0, tri2 * tri2);
+
+        let layer3 = n2D(p.xz * 1.5);
+        return layer1 * 0.7 + layer2 * 0.25 + layer3 * 0.05;
+    }
+
+    fn camSurfFunc(pIn: vec3f) -> f32 {
+        let p = pIn / 2.5;
+        let layer1Raw = n2D(p.xz * 0.2) * 2.0 - 0.5;
+        let layer1 = smoothstep(0.0, 1.05, layer1Raw);
+
+        let layer2Raw = n2D(p.xz * 0.275);
+        let tri2 = 1.0 - abs(layer2Raw - 0.5) * 2.0;
+        let layer2 = smoothstep(0.2, 1.0, tri2 * tri2);
+
+        return (layer1 * 0.7 + layer2 * 0.25) / 0.95;
+    }
+
+    fn mapDune(p: vec3f) -> f32 {
+        let sf = surfFunc(p);
+        return p.y + (0.5 - sf) * 2.0;
+    }
+
+    fn traceDune(ro: vec3f, rd: vec3f) -> f32 {
+        var t: f32 = 0.0;
+        var stopped = false;
+
+        for (var i: i32 = 0; i < 96; i++) {
+            if (!stopped) {
+                let h = mapDune(ro + rd * t);
+                if (abs(h) < 0.001 * (t * 0.125 + 1.0) || t > FAR_DIST) {
+                    stopped = true;
+                } else {
+                    t += h;
+                }
+            }
+        }
+
+        return min(t, FAR_DIST);
+    }
+
+    fn duneNormal(p: vec3f, ef: f32) -> vec3f {
+        const eVal: f32 = 0.001;
+        let e = eVal * ef;
+        let n = vec3f(
+            mapDune(p + vec3f(e, 0.0, 0.0)) - mapDune(p - vec3f(e, 0.0, 0.0)),
+            mapDune(p + vec3f(0.0, e, 0.0)) - mapDune(p - vec3f(0.0, e, 0.0)),
+            mapDune(p + vec3f(0.0, 0.0, e)) - mapDune(p - vec3f(0.0, 0.0, e))
+        );
+        let len = length(n);
+        return select(n / max(len, 0.00001), vec3f(0.0, 1.0, 0.0), len < 0.00001);
+    }
+
+    fn bumpSurf3D(p: vec3f, gT: f32) -> f32 {
+        let n = surfFunc(p);
+        let nx = surfFunc(p + vec3f(0.001, 0.0, 0.0));
+        let nz = surfFunc(p + vec3f(0.0, 0.0, 0.001));
+        let gradOffset = vec2f(n - nx, n - nz) / 0.001;
+        return sandHeight(p.xz + gradOffset, gT);
+    }
+
+    fn doBumpMap(p: vec3f, nor: vec3f, bumpFactor: f32, gT: f32) -> vec3f {
+        const e: f32 = 0.001;
+        let refVal = bumpSurf3D(p, gT);
+        let grad = vec3f(
+            bumpSurf3D(p - vec3f(e, 0.0, 0.0), gT) - refVal,
+            bumpSurf3D(p - vec3f(0.0, e, 0.0), gT) - refVal,
+            bumpSurf3D(p - vec3f(0.0, 0.0, e), gT) - refVal
+        ) / e;
+        let proj = grad - nor * dot(nor, grad);
+        let outN = nor + proj * bumpFactor;
+        let len = length(outN);
+        return select(outN / max(len, 0.00001), nor, len < 0.00001);
+    }
+
+    fn softShadowDune(ro: vec3f, lp: vec3f, k: f32) -> f32 {
+        const maxIterationsShad: i32 = 24;
+        let rdVec = lp - ro;
+        var shade: f32 = 1.0;
+        var dist: f32 = 0.0015;
+        let endDist = max(length(rdVec), 0.0001);
+        let rd = rdVec / endDist;
+        var stopped = false;
+
+        for (var i: i32 = 0; i < maxIterationsShad; i++) {
+            if (!stopped) {
+                var h = mapDune(ro + rd * dist);
+                if (dist > 0.0001) {
+                    shade = min(shade, k * h / dist);
+                }
+                h = clamp(h, 0.1, 0.5);
+                dist += h;
+                if (shade < 0.001 || dist > endDist) {
+                    stopped = true;
+                }
+            }
+        }
+
+        return min(max(shade, 0.0) + 0.05, 1.0);
+    }
+
+    fn calcAODune(p: vec3f, n: vec3f) -> f32 {
+        var ao: f32 = 0.0;
+        const maxDist: f32 = 4.0;
+        const nbIte: f32 = 5.0;
+
+        for (var i: i32 = 1; i <= 5; i++) {
+            let l = f32(i) * 0.5 / nbIte * maxDist;
+            ao += (l - mapDune(p + n * l));
+        }
+
+        return clamp(1.0 - ao / nbIte, 0.0, 1.0);
+    }
+
+    fn getSkyDune(ro: vec3f, rdIn: vec3f, ld: vec3f) -> vec3f {
+        let col1 = vec3f(0.8, 0.7, 0.5);
+        let col2 = vec3f(0.4, 0.6, 0.9);
+        var sky = mix(col1, col2, vec3f(pow(max(rdIn.y + 0.15, 0.0), 0.5)));
+        sky *= vec3f(0.84, 1.0, 1.17);
+
+        let sunDot = clamp(dot(ld, rdIn), 0.0, 1.0);
+        sky += vec3f(1.0, 0.7, 0.4) * vec3f(pow(sunDot, 16.0) * 0.2);
+        let sunPow = pow(sunDot, 32.0);
+        sky += vec3f(1.0, 0.9, 0.6) * vec3f(pow(sunPow, 32.0) * 0.35);
+
+        let curvedZ = rdIn.z * (1.0 + length(rdIn.xy) * 0.15);
+        let rd = normalize(vec3f(rdIn.xy, curvedZ));
+
+        const sc: f32 = 100000.0;
+        let denom = rd.y + 0.15;
+        let safeDenom = select(denom, 0.0001, abs(denom) < 0.0001);
+        let t = (sc - ro.y - 0.15) / safeDenom;
+        let cloudUv = (ro + t * rd).xz;
+
+        if (t > 0.0) {
+            let cloudMask = smoothstep(0.45, 1.0, gradFBm2D(1.5 * cloudUv / sc)) * smoothstep(0.45, 0.55, rd.y * 0.5 + 0.5) * 0.4;
+            sky = mix(sky, vec3f(2.0), vec3f(cloudMask));
+        }
+
+        return sky;
+    }
+
+    fn getMistDune(ro: vec3f, rd: vec3f, lp: vec3f, tMax: f32, iTime: f32) -> vec3f {
+        var mistAcc = vec3f(0.0);
+        let marchLimit = min(tMax, FAR_DIST * 0.85);
+        var t0: f32 = 0.05 * hash31Dune(vec3f(rd.xy * 17.0, iTime * 0.1));
+        var stopped = false;
+
+        let warmMist = vec3f(1.0, 0.88, 0.72);
+        let coolMist = vec3f(0.68, 0.78, 0.95);
+
+        for (var i: i32 = 0; i < 28; i++) {
+            if (!stopped) {
+                if (t0 > marchLimit) {
+                    stopped = true;
+                } else {
+                    let pos = ro + rd * t0;
+                    let groundH = (0.5 - camSurfFunc(pos)) * 2.0;
+                    let altAboveGround = max(pos.y - groundH, 0.0);
+
+                    // Ground-hugging desert haze that thins out higher in the air
+                    let heightFalloff = exp(-altAboveGround * 0.55);
+
+                    // Drifting wind-swept 3D fBm wisps
+                    let windAdvect = vec3f(iTime * 0.35, -iTime * 0.06, -iTime * 0.55);
+                    let pLow = pos * vec3f(0.42, 0.85, 0.42) + windAdvect;
+                    let pHigh = pos * vec3f(1.15, 1.65, 1.15) + windAdvect * 1.45;
+
+                    let wispBase = n3D(pLow) * 0.65 + n3D(pLow * 2.15) * 0.35;
+                    let wispDetail = n3D(pHigh) * 0.7 + n3D(pHigh * 2.6) * 0.3;
+                    let density = smoothstep(0.28, 0.82, wispBase * 0.7 + wispDetail * 0.3) * heightFalloff;
+
+                    // Directional sun scatter + distance falloff along the ray
+                    let sDi = length(lp - pos) / FAR_DIST;
+                    let sAtt = 1.0 / (1.0 + sDi * 0.35);
+                    let sunScatter = pow(max(dot(rd, normalize(lp - pos)), 0.0), 6.0) * 0.65 + 0.35;
+                    let distFade = smoothstep(0.0, 4.0, t0) * (1.0 - smoothstep(18.0, FAR_DIST * 0.85, t0));
+
+                    let sliceTint = mix(coolMist, warmMist, clamp(wispBase * sunScatter, 0.0, 1.0));
+                    mistAcc += sliceTint * density * sAtt * sunScatter * distFade;
+
+                    let stepSz = clamp(0.45 + (1.0 - density) * 0.95, 0.35, 1.6);
+                    t0 += stepSz;
+                }
+            }
+        }
+
+        return mistAcc / 24.0;
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        let u = (fragCoord - res * 0.5) / res.y;
+
+        // Pulled slightly higher and wider so more foreground ridges and horizon open up
+        var ro = vec3f(0.0, 2.25, iTime * 2.0 - 1.2);
+        var lookAt = ro + vec3f(0.0, -0.22, 0.65);
+
+        ro = vec3f(ro.xy + dunePath(ro.z), ro.z);
+        lookAt = vec3f(lookAt.xy + dunePath(lookAt.z), lookAt.z);
+
+        let sfH = camSurfFunc(ro);
+        let sfH2 = camSurfFunc(lookAt);
+        let slope = (sfH2 - sfH) / max(length(lookAt - ro), 0.0001);
+
+        ro = vec3f(ro.x, ro.y + sfH2, ro.z);
+        lookAt = vec3f(lookAt.x, lookAt.y + sfH2, lookAt.z);
+
+        const fov: f32 = 3.14159265 / 2.15;
+        let forward = normalize(lookAt - ro);
+        let rightCross = vec3f(forward.z, 0.0, -forward.x);
+        let rightLen = length(rightCross);
+        let right = select(rightCross / max(rightLen, 0.0001), vec3f(1.0, 0.0, 0.0), rightLen < 0.0001);
+        let up = cross(forward, right);
+
+        var rd = normalize(forward + fov * u.x * right + fov * u.y * up);
+        let swivelXy = rot2(dunePath(lookAt.z).x / 96.0) * rd.xy;
+        rd = normalize(vec3f(swivelXy, rd.z));
+        let tiltYz = rot2(-slope / 3.0) * rd.yz;
+        rd = normalize(vec3f(rd.x, tiltYz.x, tiltYz.y));
+
+        let lp = vec3f(FAR_DIST * 0.25, FAR_DIST * 0.25, FAR_DIST) + vec3f(0.0, 0.0, ro.z);
+
+        let t = traceDune(ro, rd);
+        let gT = t;
+
+        var col = vec3f(0.0);
+        let sp = ro + t * rd;
+        let pathHeight = sp.y;
+
+        if (t < FAR_DIST) {
+            let snBase = duneNormal(sp, 1.0);
+            let ldVec = lp - sp;
+            let lDistRaw = max(length(ldVec), 0.001);
+            let ld = ldVec / lDistRaw;
+            let lDistScaled = lDistRaw / FAR_DIST;
+            let atten = 1.0 / (1.0 + lDistScaled * lDistScaled * 0.025);
+
+            let sn = doBumpMap(sp, snBase, 0.07, gT);
+
+            var sh = softShadowDune(sp + sn * 0.002, lp, 6.0);
+            let ao = calcAODune(sp, sn);
+            sh = min(sh + ao * 0.25, 1.0);
+
+            let dif = max(dot(ld, sn), 0.0);
+            let spe = pow(max(dot(reflect(-ld, sn), -rd), 0.0), 5.0);
+            let fre = clamp(1.0 + dot(rd, sn), 0.0, 1.0);
+
+            let halfVec = rd + ld;
+            let halfLen = max(length(halfVec), 0.0001);
+            let schlick = pow(1.0 - max(dot(rd, halfVec / halfLen), 0.0), 5.0);
+            let fre2 = mix(0.2, 1.0, schlick);
+            let amb = ao * 0.35;
+
+            var sandCol = mix(vec3f(1.0, 0.95, 0.7), vec3f(0.9, 0.6, 0.4), vec3f(gradFBm2D(sp.xz * 16.0)));
+            sandCol = mix(sandCol * 1.4, sandCol * 0.6, vec3f(gradFBm2D(sp.xz * 32.0 - vec2f(0.5))));
+
+            let bSurf = bumpSurf3D(sp, gT);
+            sandCol *= vec3f(bSurf * 0.75 + 0.5);
+
+            let grit = hash31Dune(floor(sp * 96.0)) * 0.7 + hash31Dune(floor(sp * 192.0)) * 0.3;
+            let gritMix = min(t * t / FAR_DIST, 1.0);
+            sandCol = mix(sandCol * 0.7 + vec3f(grit * 0.3), sandCol, vec3f(gritMix));
+            sandCol *= vec3f(1.2, 1.0, 0.9);
+
+            col = sandCol * (vec3f(dif + amb) + vec3f(1.0, 0.97, 0.92) * vec3f(fre2 * spe * 2.0)) * vec3f(atten);
+
+            let refSky = getSkyDune(sp, reflect(rd, sn), ld);
+            col += col * refSky * vec3f(0.05) + refSky * vec3f(fre * fre2 * atten * 0.15);
+            col *= vec3f(sh * ao);
+        }
+
+        let gLdVec = lp - vec3f(0.0, 0.0, ro.z);
+        let gLd = gLdVec / max(length(gLdVec), 0.0001);
+        let sky = getSkyDune(ro, rd, gLd);
+        let fogBlend = smoothstep(0.0, 0.95, t / FAR_DIST);
+        col = mix(col, sky, vec3f(fogBlend));
+
+        let mistCol = getMistDune(ro, rd, lp, t, iTime) * (1.0 - smoothstep(0.0, 1.0, pathHeight * 0.05));
+        col += mistCol * (0.45 + 0.55 * sky);
+
+        return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
