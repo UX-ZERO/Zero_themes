@@ -1,0 +1,221 @@
+/**
+ * @name Depth Explorer
+ * @description Multi-octave raymarched 3D gyroid cavern with bioluminescent cyan veins and deep abyssal light rays.
+ * @author Toxin.Zero
+ * @tags abstract
+ * @version 1.0.3
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(5 12 22 / 14%);
+    --bg-secondary: rgb(5 12 22 / 10%);
+    --bg-primary: rgb(4 9 18 / 6%);
+
+    --bg-elevated: rgb(8 18 32 / 90%);
+    --modal-background: rgb(6 14 26 / 94%);
+
+    --accent-color: #38a8ff;
+
+    --text-normal: #eef6ff;
+    --text-muted: #b0c7e0;
+
+    --ui-border-color: rgb(56 168 255 / 26%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: rgb(8 21 38 / 14%);
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(56 168 255 / 12%);
+    --background-modifier-active: rgb(56 168 255 / 19%);
+    --background-modifier-selected: rgb(56 168 255 / 25%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #b0c7e0;
+    --text-link: #66c2ff;
+
+    --channels-default: #b0c7e0;
+    --channel-icon: #7da1c7;
+
+    --interactive-normal: #d8e8fa;
+    --interactive-hover: #ffffff;
+    --interactive-active: #66c2ff;
+    --interactive-muted: #4b6787;
+
+    --button-filled-brand-background: #1463b8;
+    --button-filled-brand-background-hover: #1d78db;
+    --button-filled-brand-background-active: #0d4887;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #1463b8;
+    --control-primary-background-hover: #1d78db;
+    --control-primary-background-active: #0d4887;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(7 16 30 / 76%);
+    --input-background: rgb(7 16 30 / 76%);
+
+    --scrollbar-thin-thumb: #1463b8;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #1463b8;
+    --scrollbar-auto-track: rgb(4 10 20 / 25%);
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #1463b8;
+    --brand-experiment-600: #0d4887;
+}
+
+@shader background {
+    const MAX_STEPS: i32 = 100;
+    const MAX_DIST: f32 = 12.0;
+    const SURF_DIST: f32 = 0.001;
+    const GYROID_DETAILS: i32 = 12;
+
+    fn rot2Depth(a: f32) -> mat2x2<f32> {
+        let s = sin(a);
+        let c = cos(a);
+        return mat2x2<f32>(
+            vec2f(c, s),
+            vec2f(-s, c)
+        );
+    }
+
+    fn sdGyroidDepth(p: vec3f, s: f32, t: f32, b: f32, iTime: f32) -> f32 {
+        let st = p * s;
+        let lx = 1.0 + ((sin(iTime * 0.0576) * 0.5) + 0.5) * 0.25;
+        let ly = 1.0 + ((cos(iTime * 0.0565) * 0.5) + 0.5) * 0.25;
+        let ls = max(lx, ly);
+        return abs(dot(sin(st * lx), cos(st.zxy * ly)) - b) / (s * ls) - t;
+    }
+
+    fn transformDepth(pIn: vec3f, iTime: f32) -> vec3f {
+        var p = pIn;
+        let rotXy = rot2Depth(p.z * 0.1) * p.xy;
+        p = vec3f(rotXy.x, rotXy.y, p.z + iTime * 0.1);
+        p.y -= 0.3;
+        return p;
+    }
+
+    fn getDistDepth(pIn: vec3f, iTime: f32) -> f32 {
+        let p = transformDepth(pIn, iTime);
+
+        var s: f32 = 10.798;
+        const t: f32 = 0.03;
+        const b: f32 = 0.3;
+        var m: f32 = 0.5;
+
+        let s1 = 1.345 + ((sin(iTime * 0.01) * 0.5) + 0.5);
+        var g1 = sdGyroidDepth(p, s1, 0.03, 1.5, iTime);
+
+        for (var i: i32 = 0; i < GYROID_DETAILS; i++) {
+            let detail = sdGyroidDepth(p, s, t, b, iTime) * m;
+            if (i <= 1) {
+                g1 -= detail;
+            } else {
+                g1 += detail;
+            }
+            s *= 1.75;
+            m *= 0.75;
+        }
+
+        return g1 * 0.7;
+    }
+
+    fn rayMarchDepth(ro: vec3f, rd: vec3f, iTime: f32) -> f32 {
+        var dO: f32 = 0.0;
+        var marching = true;
+
+        for (var i: i32 = 0; i < MAX_STEPS; i++) {
+            if (marching) {
+                let p = ro + rd * dO;
+                let dS = getDistDepth(p, iTime);
+                dO += dS;
+                if (dO > MAX_DIST || abs(dS) < SURF_DIST) {
+                    marching = false;
+                }
+            }
+        }
+
+        return dO;
+    }
+
+    fn getNormalDepth(p: vec3f, iTime: f32) -> vec3f {
+        let d = getDistDepth(p, iTime);
+        const e = vec2f(0.01, 0.0);
+
+        let n = vec3f(d) - vec3f(
+            getDistDepth(p - e.xyy, iTime),
+            getDistDepth(p - e.yxy, iTime),
+            getDistDepth(p - e.yyx, iTime)
+        );
+        let len = length(n);
+        return select(n / max(len, 0.00001), vec3f(0.0, 1.0, 0.0), len < 0.00001);
+    }
+
+    fn bgDepth(rd: vec3f, iTime: f32) -> vec3f {
+        var col = vec3f(0.0);
+        let t = iTime * 0.2;
+
+        let y = clamp(smoothstep(0.3, 1.0, rd.y * 0.5 + 0.5), 0.1, 1.0);
+        col += vec3f(y) * vec3f(0.06, 0.22, 0.46) * 6.5;
+
+        let a = atan2(rd.x, rd.z);
+        var flares = 0.8 * sin(a * 20.0 + t) * sin(a * 2.0 - t) * sin(a * 6.0);
+        flares *= smoothstep(0.0, 1.0, y);
+        col += vec3f(flares);
+        return max(col, vec3f(0.0));
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        var uv = (fragCoord - 0.5 * res) / res.y;
+        let t = iTime * 0.01;
+        uv += sin(uv * 20.0 + vec2f(t)) * 0.01;
+
+        // Pulled the camera further back along the look axis and widened ray spread slightly
+        let an = -iTime * 0.05;
+        const camPullback: f32 = 1.65;
+        let ro = vec3f(camPullback * cos(an), camPullback * sin(an) * 0.45, -camPullback);
+        const ta = vec3f(0.0, 0.0, 1.5);
+        let ww = normalize(ta - ro);
+        let uu = normalize(cross(ww, vec3f(0.0, 1.0, 0.0)));
+        let vv = normalize(cross(uu, ww));
+        let rd = normalize(uv.x * uu * 1.25 + uv.y * vv * 1.25 + 1.55 * ww);
+
+        let d = rayMarchDepth(ro, rd, iTime);
+        var col = vec3f(0.0);
+
+        if (d < MAX_DIST) {
+            let pHit = ro + rd * d;
+            let n = getNormalDepth(pHit, iTime);
+            let p = transformDepth(pHit, iTime);
+
+            let dif = dot(n, normalize(vec3f(0.0, 0.0, 1.0))) * 0.5 + 0.5;
+            col = vec3f(dif * 1.15);
+
+            let b = sdGyroidDepth(p, 10.798, 0.03, 0.3, iTime);
+            col *= vec3f(smoothstep(-0.05, 0.1, b));
+
+            let cw = -0.02 + smoothstep(0.0, -0.5, n.y) * 0.02;
+            let c = smoothstep(cw, -0.03, b);
+            let cc = 1.0 - (sdGyroidDepth(p + vec3f(t), 6.789, 0.03, 0.3, iTime) * 4.0);
+            let cc2 = 1.0 - (sdGyroidDepth(p - vec3f(t * 0.5), 3.789, 0.03, 0.3, iTime) * 2.0);
+            col += vec3f(c) * vec3f(0.15, 0.52, 1.25) * vec3f(cc * cc2 * 3.5);
+        }
+
+        col = mix(col, bgDepth(rd, iTime), vec3f(smoothstep(0.0, MAX_DIST, d)));
+
+        return vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), 1.0);
+    }
+}
