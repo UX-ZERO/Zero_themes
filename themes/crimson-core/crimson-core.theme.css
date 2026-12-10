@@ -1,0 +1,218 @@
+/**
+ * @name Crimson Core
+ * @description Animated 2nd-order 3-petal Voronoi bump-mapped surface with procedural crimson colored surfaces, edge highlights and moving light.
+ * @author Toxin.Zero
+ * @tags abstract
+ * @version 1.0.0
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(18 11 7 / 28%);
+    --bg-secondary: rgb(18 11 7 / 20%);
+    --bg-primary: rgb(14 8 5 / 14%);
+
+    --bg-elevated: rgb(26 16 10 / 95%);
+    --modal-background: rgb(20 12 8 / 97%);
+
+    --accent-color: #e86a2c;
+
+    --text-normal: #fcf2ea;
+    --text-muted: #d4b8a4;
+
+    --ui-border-color: rgb(232 106 44 / 26%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: rgb(24 14 9 / 18%);
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(232 106 44 / 13%);
+    --background-modifier-active: rgb(232 106 44 / 20%);
+    --background-modifier-selected: rgb(232 106 44 / 26%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #d4b8a4;
+    --text-link: #ff8f54;
+
+    --channels-default: #d4b8a4;
+    --channel-icon: #b08b72;
+
+    --interactive-normal: #ebd2c0;
+    --interactive-hover: #ffffff;
+    --interactive-active: #ff8f54;
+    --interactive-muted: #785b48;
+
+    --button-filled-brand-background: #a84214;
+    --button-filled-brand-background-hover: #c9521c;
+    --button-filled-brand-background-active: #7a2d0b;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #a84214;
+    --control-primary-background-hover: #c9521c;
+    --control-primary-background-active: #7a2d0b;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(22 13 8 / 88%);
+    --input-background: rgb(22 13 8 / 88%);
+
+    --scrollbar-thin-thumb: #a84214;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #a84214;
+    --scrollbar-auto-track: rgb(12 7 4 / 30%);
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #a84214;
+    --brand-experiment-600: #7a2d0b;
+}
+
+@shader background {
+    fn hash21Rc(pIn: vec2f) -> f32 {
+        var p = fract(pIn * vec2f(123.34, 456.21));
+        p += vec2f(dot(p, p + vec2f(45.32)));
+        return fract(p.x * p.y);
+    }
+
+    fn valueNoise2DRc(pIn: vec2f) -> f32 {
+        let i = floor(pIn);
+        let f = pIn - i;
+        let u = f * f * (vec2f(3.0) - 2.0 * f);
+
+        let a = hash21Rc(i + vec2f(0.0, 0.0));
+        let b = hash21Rc(i + vec2f(1.0, 0.0));
+        let c = hash21Rc(i + vec2f(0.0, 1.0));
+        let d = hash21Rc(i + vec2f(1.0, 1.0));
+
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    }
+
+    fn fbm2DRc(pIn: vec2f) -> f32 {
+        var p = pIn;
+        var sum: f32 = 0.0;
+        var amp: f32 = 0.5;
+        for (var i: i32 = 0; i < 4; i++) {
+            sum += amp * valueNoise2DRc(p);
+            p *= 2.07;
+            amp *= 0.5;
+        }
+        return sum;
+    }
+
+    fn triPlanarRustRc(p: vec3f, nsn: vec3f) -> vec3f {
+        let nXy = fbm2DRc(p.xy);
+        let nXz = fbm2DRc(p.xz + vec2f(13.7, 5.2));
+        let nYz = fbm2DRc(p.yz + vec2f(7.1, 19.4));
+        let f = nXy * nsn.z + nXz * nsn.y + nYz * nsn.x;
+
+        let darkIron = vec3f(0.11, 0.05, 0.03);
+        let burntSienna = vec3f(0.46, 0.15, 0.05);
+        let brightOxide = vec3f(0.85, 0.34, 0.10);
+
+        var col = mix(darkIron, burntSienna, vec3f(smoothstep(0.22, 0.62, f)));
+        col = mix(col, brightOxide, vec3f(smoothstep(0.58, 0.90, f)));
+        return col;
+    }
+
+    fn hash22Rc(p: vec2f, iTime: f32) -> vec2f {
+        let n = sin(dot(p, vec2f(41.0, 289.0)));
+        let rnd = fract(vec2f(262144.0, 32768.0) * n);
+        return sin(rnd * 6.2831853 + vec2f(iTime)) * 0.25 + vec2f(0.5);
+    }
+
+    fn voronoiRc(pIn: vec2f, iTime: f32) -> f32 {
+        let g = floor(pIn);
+        let p = pIn - g;
+        var d = vec3f(1.0);
+
+        for (var y: i32 = -1; y <= 1; y++) {
+            for (var x: i32 = -1; x <= 1; x++) {
+                let cellOff = vec2f(f32(x), f32(y));
+                let delta = cellOff + hash22Rc(g + cellOff, iTime) - p;
+
+                var distSq = dot(delta, delta);
+                let angle = atan2(delta.y, delta.x);
+                distSq *= cos(angle * 3.0 - 3.14159 / 2.0) * 0.333 + 0.667;
+
+                d.z = distSq;
+                d.y = max(d.x, min(d.y, d.z));
+                d.x = min(d.x, d.z);
+            }
+        }
+
+        return d.y * 0.5 + (d.y - d.x) * 0.5;
+    }
+
+    fn bumpFuncRc(p: vec2f, iTime: f32) -> f32 {
+        return voronoiRc(p * 4.0, iTime);
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        var uv = (fragCoord - res * 0.5) / res.y;
+        let offs = vec3f(-iTime / 16.0, -iTime / 8.0, 0.0);
+
+        var sp = vec3f(uv, 0.0) + offs;
+        let rd = normalize(vec3f(uv, 1.0));
+        let lp = vec3f(cos(iTime) * 0.5, sin(iTime) * 0.2, -2.0) + offs;
+        var sn = vec3f(0.0, 0.0, -1.0);
+
+        let epsX = 3.0 / res.y;
+        let f = bumpFuncRc(sp.xy, iTime);
+        let fx = bumpFuncRc(sp.xy + vec2f(epsX, 0.0), iTime);
+        let fy = bumpFuncRc(sp.xy + vec2f(0.0, epsX), iTime);
+        let fx2 = bumpFuncRc(sp.xy - vec2f(epsX, 0.0), iTime);
+        let fy2 = bumpFuncRc(sp.xy - vec2f(0.0, epsX), iTime);
+
+        var edge = abs(fx + fy + fx2 + fy2) - 4.0 * f;
+        edge = smoothstep(0.0, 8.0, edge / epsX * 4.0);
+
+        const bumpFactor: f32 = 0.35;
+        let gradX = (fx - fx2) / epsX / 2.0;
+        let gradY = (fy - fy2) / epsX / 2.0;
+        sn = normalize(sn + vec3f(gradX, gradY, 0.0) * bumpFactor);
+
+        let ldVec = lp - sp;
+        let lDist = max(length(ldVec), 0.001);
+        let ld = ldVec / lDist;
+
+        var atten = 1.0 / (1.0 + lDist * lDist * 0.15);
+        atten *= (1.0 - f) * 0.9 + 0.1;
+
+        const ts: f32 = 2.0;
+        let nsnRaw = max(abs(sn) - vec3f(0.2), vec3f(0.001));
+        let nsn = nsnRaw / max(dot(nsnRaw, vec3f(1.0)), 0.00001);
+
+        sp.z += -f * 1.0;
+        var texCol = triPlanarRustRc(sp * ts, nsn);
+        texCol = smoothstep(vec3f(0.075), vec3f(0.5), texCol * texCol) * vec3f(1.5);
+
+        var diff = max(dot(sn, ld), 0.0);
+        diff = pow(diff, 4.0) * 0.66 + pow(diff, 8.0) * 0.34;
+        let spec = pow(max(dot(reflect(-ld, sn), -rd), 0.0), 8.0);
+        let fres = pow(clamp(dot(rd, sn) + 1.0, 0.0, 1.0), 16.0);
+
+        texCol *= vec3f(1.0 - edge * 0.5);
+        texCol *= vec3f(smoothstep(0.1, 0.6, atten));
+
+        var col = (texCol * (vec3f(diff * 2.0 + 0.2) + vec3f(1.0, 1.4, 2.0) * vec3f(fres)) + vec3f(1.0, 0.7, 0.3) * vec3f(spec * 2.0)) * vec3f(atten);
+
+        let screenUv = fragCoord / res;
+        let vigRaw = 16.0 * screenUv.x * screenUv.y * (1.0 - screenUv.x) * (1.0 - screenUv.y);
+        let vignette = pow(max(vigRaw, 0.0), 0.125);
+        col *= vec3f(vignette);
+
+        col = vec3f(1.4, 1.2, 0.9) * pow(max(col, vec3f(0.0)), vec3f(1.0, 1.2, 1.5)) * vec3f(1.5);
+
+        return vec4f(sqrt(clamp(col, vec3f(0.0), vec3f(1.0))), 1.0);
+    }
+}
