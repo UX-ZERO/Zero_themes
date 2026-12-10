@@ -1,0 +1,735 @@
+/**
+ * @name The Legend Of Zelda
+ * @description The Legend Of Zelda animated theme with trees, rocks, sword slashes and patrolling enemies.
+ * @author Toxin.Zero
+ * @tags games, retro
+ * @version 3.0.3
+ * @mode dark
+ */
+
+:root {
+    --app-frame-background: rgb(0 0 0 / 0%);
+
+    --bg-tertiary: rgb(18 24 12 / 24%);
+    --bg-secondary: rgb(18 24 12 / 18%);
+    --bg-primary: rgb(12 16 8 / 13%);
+
+    --bg-elevated: rgb(26 34 16 / 97%);
+    --modal-background: rgb(18 24 11 / 98%);
+
+    --accent-color: #80d010;
+
+    --text-normal: #f7fae8;
+    --text-muted: #c2d4a5;
+
+    --ui-border-color: rgb(128 208 16 / 38%);
+
+    --background-primary: var(--bg-primary);
+    --background-secondary: var(--bg-secondary);
+    --background-secondary-alt: rgb(22 30 14 / 16%);
+    --background-tertiary: var(--bg-tertiary);
+    --background-floating: var(--bg-elevated);
+
+    --background-accent: var(--accent-color);
+
+    --background-modifier-hover: rgb(128 208 16 / 18%);
+    --background-modifier-active: rgb(128 208 16 / 26%);
+    --background-modifier-selected: rgb(128 208 16 / 34%);
+    --background-modifier-accent: var(--ui-border-color);
+
+    --header-primary: #ffffff;
+    --header-secondary: #c2d4a5;
+    --text-link: #a3eb34;
+
+    --channels-default: #c2d4a5;
+    --channel-icon: #9ab374;
+
+    --interactive-normal: #e4f0cf;
+    --interactive-hover: #ffffff;
+    --interactive-active: #a3eb34;
+    --interactive-muted: #687d4a;
+
+    --button-filled-brand-background: #478a08;
+    --button-filled-brand-background-hover: #5aa810;
+    --button-filled-brand-background-active: #346605;
+    --button-filled-brand-text: #ffffff;
+
+    --control-primary-background-default: #478a08;
+    --control-primary-background-hover: #5aa810;
+    --control-primary-background-active: #346605;
+    --control-primary-text-default: #ffffff;
+
+    --channeltextarea-background: rgb(22 30 14 / 92%);
+    --input-background: rgb(22 30 14 / 92%);
+
+    --scrollbar-thin-thumb: #478a08;
+    --scrollbar-thin-track: transparent;
+    --scrollbar-auto-thumb: #478a08;
+    --scrollbar-auto-track: rgb(10 14 6 / 38%);
+
+    --brand-experiment: var(--accent-color);
+    --brand-experiment-560: #478a08;
+    --brand-experiment-600: #346605;
+}
+
+@shader background {
+    const TWO_PI_ZL: f32 = 6.2831853072;
+    const ZOOM_ZL: f32 = 1.20;
+
+    fn rgbaZl(r: f32, g: f32, b: f32) -> vec4f {
+        return vec4f(r / 255.0, g / 255.0, b / 255.0, 1.0);
+    }
+
+    fn modPosZl(x: f32, y: f32) -> f32 {
+        return x - y * floor(x / y);
+    }
+
+    fn wrapSinZl(x: f32) -> f32 {
+        let w = x - TWO_PI_ZL * floor(x / TWO_PI_ZL);
+        return sin(w);
+    }
+
+    fn hashZl(x: f32) -> f32 {
+        return fract(wrapSinZl(x) * 43758.5453) * 2.0 - 1.0;
+    }
+
+    fn hashPosZl(x: f32) -> vec2f {
+        return vec2f(
+            floor(hashZl(x) * 3.0) * 32.0 + 16.0,
+            floor(hashZl(x * 1.1) * 2.0) * 32.0 + 16.0
+        );
+    }
+
+    fn selectZl(x: f32, i: f32) -> f32 {
+        let slot = modPosZl(x, 8.0);
+        return modPosZl(floor(i / pow(4.0, slot)), 4.0);
+    }
+
+    fn sprRockZl(x: f32, y: f32, colorIn: vec4f) -> vec4f {
+        var c: f32 = 0.0;
+        let isLeft = x < 8.0;
+        let iy = i32(round(y));
+
+        if (iy == 0) { c = select(0.0, 592.0, isLeft); }
+        else if (iy == 1) { c = select(0.0, 2388.0, isLeft); }
+        else if (iy == 2) { c = select(165.0, 26948.0, isLeft); }
+        else if (iy == 3) { c = select(597.0, 18769.0, isLeft); }
+        else if (iy == 4) { c = select(2645.0, 18769.0, isLeft); }
+        else if (iy == 5) { c = select(2389.0, 21073.0, isLeft); }
+        else if (iy == 6) { c = select(10582.0, 21077.0, isLeft); }
+        else if (iy == 7) { c = select(10902.0, 21077.0, isLeft); }
+        else if (iy == 8) { c = select(10646.0, 21076.0, isLeft); }
+        else if (iy == 9) { c = select(10650.0, 21076.0, isLeft); }
+        else if (iy == 10) { c = select(10650.0, 21076.0, isLeft); }
+        else if (iy == 11) { c = select(10905.0, 22101.0, isLeft); }
+        else if (iy == 12) { c = select(9877.0, 22101.0, isLeft); }
+        else if (iy == 13) { c = select(1449.0, 21845.0, isLeft); }
+        else if (iy == 14) { c = select(43685.0, 25940.0, isLeft); }
+        else if (iy == 15) { c = select(2730.0, 43690.0, isLeft); }
+
+        let s = i32(round(selectZl(x, c)));
+        if (s == 0) { return rgbaZl(252.0, 216.0, 168.0); }
+        if (s == 1) { return rgbaZl(192.0, 56.0, 0.0); }
+        if (s == 2) { return rgbaZl(0.0, 0.0, 0.0); }
+        return colorIn;
+    }
+
+    fn sprTreeZl(x: f32, y: f32, colorIn: vec4f) -> vec4f {
+        var c: f32 = 0.0;
+        let isLeft = x < 8.0;
+        let iy = i32(round(y));
+
+        if (iy == 0) { c = 0.0; }
+        else if (iy == 1) { c = select(10.0, 37120.0, isLeft); }
+        else if (iy == 2) { c = select(681.0, 21776.0, isLeft); }
+        else if (iy == 3) { c = select(2469.0, 22096.0, isLeft); }
+        else if (iy == 4) { c = select(2709.0, 21844.0, isLeft); }
+        else if (iy == 5) { c = select(10853.0, 25940.0, isLeft); }
+        else if (iy == 6) { c = select(2725.0, 21845.0, isLeft); }
+        else if (iy == 7) { c = select(10901.0, 21861.0, isLeft); }
+        else if (iy == 8) { c = select(9878.0, 21844.0, isLeft); }
+        else if (iy == 9) { c = select(10901.0, 22101.0, isLeft); }
+        else if (iy == 10) { c = select(2729.0, 21845.0, isLeft); }
+        else if (iy == 11) { c = select(2661.0, 21861.0, isLeft); }
+        else if (iy == 12) { c = select(682.0, 38228.0, isLeft); }
+        else if (iy == 13) { c = select(26.0, 4416.0, isLeft); }
+        else if (iy == 14) { c = select(43680.0, 512.0, isLeft); }
+        else if (iy == 15) { c = select(2730.0, 43648.0, isLeft); }
+
+        let s = i32(round(selectZl(x, c)));
+        if (s == 0) { return rgbaZl(252.0, 216.0, 168.0); }
+        if (s == 1) { return rgbaZl(0.0, 156.0, 0.0); }
+        if (s == 2) { return rgbaZl(0.0, 0.0, 0.0); }
+        return colorIn;
+    }
+
+    fn sprPlayerDownZl(f: f32, x: f32, y: f32, colorIn: vec4f) -> vec4f {
+        var c: f32 = 0.0;
+        let isLeft = x < 8.0;
+        let iframe = i32(round(f));
+        let iy = i32(round(y));
+
+        if (iframe == 0) {
+            if (iy == 0) { c = select(21.0, 21504.0, isLeft); }
+            else if (iy == 1) { c = select(85.0, 21760.0, isLeft); }
+            else if (iy == 2) { c = select(2175.0, 64800.0, isLeft); }
+            else if (iy == 3) { c = select(2303.0, 65312.0, isLeft); }
+            else if (iy == 4) { c = select(2790.0, 39840.0, isLeft); }
+            else if (iy == 5) { c = select(2798.0, 48032.0, isLeft); }
+            else if (iy == 6) { c = select(3754.0, 43648.0, isLeft); }
+            else if (iy == 7) { c = select(3435.0, 59712.0, isLeft); }
+            else if (iy == 8) { c = select(16218.0, 45052.0, isLeft); }
+            else if (iy == 9) { c = select(15957.0, 32751.0, isLeft); }
+            else if (iy == 10) { c = select(14999.0, 61355.0, isLeft); }
+            else if (iy == 11) { c = select(11007.0, 28655.0, isLeft); }
+            else if (iy == 12) { c = select(2391.0, 61423.0, isLeft); }
+            else if (iy == 13) { c = select(85.0, 28671.0, isLeft); }
+            else if (iy == 14) { c = select(252.0, 15016.0, isLeft); }
+            else if (iy == 15) { c = select(0.0, 16128.0, isLeft); }
+
+            let s = i32(round(selectZl(x, c)));
+            if (s == 1) { return rgbaZl(128.0, 208.0, 16.0); }
+            if (s == 2) { return rgbaZl(255.0, 160.0, 68.0); }
+            if (s == 3) { return rgbaZl(228.0, 92.0, 16.0); }
+        } else if (iframe == 1) {
+            if (iy == 0) { c = select(21.0, 21504.0, isLeft); }
+            else if (iy == 1) { c = select(85.0, 21760.0, isLeft); }
+            else if (iy == 2) { c = select(2175.0, 64800.0, isLeft); }
+            else if (iy == 3) { c = select(2303.0, 65312.0, isLeft); }
+            else if (iy == 4) { c = select(2790.0, 39840.0, isLeft); }
+            else if (iy == 5) { c = select(2798.0, 48032.0, isLeft); }
+            else if (iy == 6) { c = select(3754.0, 43648.0, isLeft); }
+            else if (iy == 7) { c = select(3947.0, 59648.0, isLeft); }
+            else if (iy == 8) { c = select(2394.0, 49136.0, isLeft); }
+            else if (iy == 9) { c = select(2389.0, 65468.0, isLeft); }
+            else if (iy == 10) { c = select(863.0, 48812.0, isLeft); }
+            else if (iy == 11) { c = select(509.0, 49084.0, isLeft); }
+            else if (iy == 12) { c = select(351.0, 49084.0, isLeft); }
+            else if (iy == 13) { c = select(213.0, 49148.0, isLeft); }
+            else if (iy == 14) { c = select(252.0, 10912.0, isLeft); }
+            else if (iy == 15) { c = select(252.0, 0.0, isLeft); }
+
+            let s = i32(round(selectZl(x, c)));
+            if (s == 1) { return rgbaZl(128.0, 208.0, 16.0); }
+            if (s == 2) { return rgbaZl(255.0, 160.0, 68.0); }
+            if (s == 3) { return rgbaZl(228.0, 92.0, 16.0); }
+        } else if (iframe == 2) {
+            if (iy == 0) { c = 0.0; }
+            else if (iy == 1) { c = select(42.0, 41280.0, isLeft); }
+            else if (iy == 2) { c = select(170.0, 43472.0, isLeft); }
+            else if (iy == 3) { c = select(677.0, 23252.0, isLeft); }
+            else if (iy == 4) { c = select(12949.0, 22261.0, isLeft); }
+            else if (iy == 5) { c = select(15963.0, 60917.0, isLeft); }
+            else if (iy == 6) { c = select(3703.0, 56791.0, isLeft); }
+            else if (iy == 7) { c = select(1021.0, 32348.0, isLeft); }
+            else if (iy == 8) { c = select(381.0, 31344.0, isLeft); }
+            else if (iy == 9) { c = select(1375.0, 60096.0, isLeft); }
+            else if (iy == 10) { c = select(1370.0, 43264.0, isLeft); }
+            else if (iy == 11) { c = select(2389.0, 26112.0, isLeft); }
+            else if (iy == 12) { c = select(2646.0, 23040.0, isLeft); }
+            else if (iy == 13) { c = select(6781.0, 26944.0, isLeft); }
+            else if (iy == 14) { c = select(22207.0, 41296.0, isLeft); }
+            else if (iy == 15) { c = select(21823.0, 0.0, isLeft); }
+
+            let s = i32(round(selectZl(x, c)));
+            if (s == 1) { return rgbaZl(228.0, 92.0, 16.0); }
+            if (s == 2) { return rgbaZl(128.0, 208.0, 16.0); }
+            if (s == 3) { return rgbaZl(255.0, 160.0, 68.0); }
+        }
+        return colorIn;
+    }
+
+    fn sprPlayerUpZl(f: f32, xIn: f32, y: f32, colorIn: vec4f) -> vec4f {
+        var x = xIn;
+        var c: f32 = 0.0;
+        let iframe = i32(round(f));
+        let iy = i32(round(y));
+
+        if (iframe == 0 || iframe == 1) {
+            if (iframe == 1) {
+                x = 15.0 - x;
+            }
+            let isLeft = x < 8.0;
+
+            if (iy == 0) { c = select(21.0, 21504.0, isLeft); }
+            else if (iy == 1) { c = select(85.0, 21760.0, isLeft); }
+            else if (iy == 2) { c = select(2133.0, 21792.0, isLeft); }
+            else if (iy == 3) { c = select(2389.0, 21856.0, isLeft); }
+            else if (iy == 4) { c = select(2901.0, 21984.0, isLeft); }
+            else if (iy == 5) { c = select(2805.0, 24480.0, isLeft); }
+            else if (iy == 6) { c = select(765.0, 32640.0, isLeft); }
+            else if (iy == 7) { c = select(895.0, 64960.0, isLeft); }
+            else if (iy == 8) { c = select(981.0, 22000.0, isLeft); }
+            else if (iy == 9) { c = select(3029.0, 22000.0, isLeft); }
+            else if (iy == 10) { c = select(3029.0, 22464.0, isLeft); }
+            else if (iy == 11) { c = select(2687.0, 64832.0, isLeft); }
+            else if (iy == 12) { c = select(341.0, 21824.0, isLeft); }
+            else if (iy == 13) { c = select(213.0, 24512.0, isLeft); }
+            else if (iy == 14) { c = select(60.0, 16320.0, isLeft); }
+            else if (iy == 15) { c = select(0.0, 3840.0, isLeft); }
+
+            let s = i32(round(selectZl(x, c)));
+            if (s == 1) { return rgbaZl(128.0, 208.0, 16.0); }
+            if (s == 2) { return rgbaZl(255.0, 160.0, 68.0); }
+            if (s == 3) { return rgbaZl(228.0, 92.0, 16.0); }
+        } else if (iframe == 2) {
+            let isLeft = x < 8.0;
+
+            if (iy == 0) { c = select(2.0, 43584.0, isLeft); }
+            else if (iy == 1) { c = select(10.0, 43660.0, isLeft); }
+            else if (iy == 2) { c = select(42.0, 43676.0, isLeft); }
+            else if (iy == 3) { c = select(810.0, 43708.0, isLeft); }
+            else if (iy == 4) { c = select(986.0, 43636.0, isLeft); }
+            else if (iy == 5) { c = select(49365.0, 43380.0, isLeft); }
+            else if (iy == 6) { c = select(28901.0, 26004.0, isLeft); }
+            else if (iy == 7) { c = select(23897.0, 22164.0, isLeft); }
+            else if (iy == 8) { c = select(22362.0, 43664.0, isLeft); }
+            else if (iy == 9) { c = select(21978.0, 43664.0, isLeft); }
+            else if (iy == 10) { c = select(5498.0, 43616.0, isLeft); }
+            else if (iy == 11) { c = select(1493.0, 21924.0, isLeft); }
+            else if (iy == 12) { c = select(938.0, 43685.0, isLeft); }
+            else if (iy == 13) { c = select(362.0, 32789.0, isLeft); }
+            else if (iy == 14) { c = select(1360.0, 0.0, isLeft); }
+            else if (iy == 15) { c = select(1360.0, 0.0, isLeft); }
+
+            let s = i32(round(selectZl(x, c)));
+            if (s == 1) { return rgbaZl(228.0, 92.0, 16.0); }
+            if (s == 2) { return rgbaZl(128.0, 208.0, 16.0); }
+            if (s == 3) { return rgbaZl(255.0, 160.0, 68.0); }
+        }
+        return colorIn;
+    }
+
+    fn sprPlayerLeftZl(f: f32, x: f32, y: f32, colorIn: vec4f) -> vec4f {
+        var c: f32 = 0.0;
+        let isLeft = x < 8.0;
+        let iframe = i32(round(f));
+        let iy = i32(round(y));
+
+        if (iframe == 0) {
+            if (iy == 0) { c = select(21.0, 16384.0, isLeft); }
+            else if (iy == 1) { c = select(341.0, 43520.0, isLeft); }
+            else if (iy == 2) { c = select(5590.0, 43648.0, isLeft); }
+            else if (iy == 3) { c = select(22010.0, 43520.0, isLeft); }
+            else if (iy == 4) { c = select(17918.0, 63240.0, isLeft); }
+            else if (iy == 5) { c = select(1726.0, 64504.0, isLeft); }
+            else if (iy == 6) { c = select(687.0, 65288.0, isLeft); }
+            else if (iy == 7) { c = select(85.0, 65288.0, isLeft); }
+            else if (iy == 8) { c = select(2389.0, 23224.0, isLeft); }
+            else if (iy == 9) { c = select(10879.0, 22200.0, isLeft); }
+            else if (iy == 10) { c = select(10943.0, 22152.0, isLeft); }
+            else if (iy == 11) { c = select(10941.0, 22536.0, isLeft); }
+            else if (iy == 12) { c = select(1686.0, 43016.0, isLeft); }
+            else if (iy == 13) { c = select(5461.0, 21504.0, isLeft); }
+            else if (iy == 14) { c = select(170.0, 0.0, isLeft); }
+            else if (iy == 15) { c = select(170.0, 32768.0, isLeft); }
+        } else if (iframe == 1) {
+            if (iy == 0) { c = 0.0; }
+            else if (iy == 1) { c = select(5.0, 20480.0, isLeft); }
+            else if (iy == 2) { c = select(85.0, 27264.0, isLeft); }
+            else if (iy == 3) { c = select(1397.0, 43680.0, isLeft); }
+            else if (iy == 4) { c = select(5502.0, 43648.0, isLeft); }
+            else if (iy == 5) { c = select(4479.0, 48576.0, isLeft); }
+            else if (iy == 6) { c = select(431.0, 48892.0, isLeft); }
+            else if (iy == 7) { c = select(171.0, 65480.0, isLeft); }
+            else if (iy == 8) { c = select(21.0, 32712.0, isLeft); }
+            else if (iy == 9) { c = select(421.0, 65208.0, isLeft); }
+            else if (iy == 10) { c = select(682.0, 64952.0, isLeft); }
+            else if (iy == 11) { c = select(1706.0, 62856.0, isLeft); }
+            else if (iy == 12) { c = select(1450.0, 22024.0, isLeft); }
+            else if (iy == 13) { c = select(10581.0, 43592.0, isLeft); }
+            else if (iy == 14) { c = select(10837.0, 21920.0, isLeft); }
+            else if (iy == 15) { c = 2688.0; }
+        } else if (iframe == 2) {
+            if (iy == 0) { c = 0.0; }
+            else if (iy == 1) { c = select(1.0, 21504.0, isLeft); }
+            else if (iy == 2) { c = select(21.0, 23200.0, isLeft); }
+            else if (iy == 3) { c = select(93.0, 27304.0, isLeft); }
+            else if (iy == 4) { c = select(95.0, 43680.0, isLeft); }
+            else if (iy == 5) { c = select(351.0, 61296.0, isLeft); }
+            else if (iy == 6) { c = select(1387.0, 61375.0, isLeft); }
+            else if (iy == 7) { c = select(1066.0, 65520.0, isLeft); }
+            else if (iy == 8) { c = select(21.0, 24572.0, isLeft); }
+            else if (iy == 9) { c = select(90.0, 43772.0, isLeft); }
+            else if (iy == 10) { c = select(106.0, 43760.0, isLeft); }
+            else if (iy == 11) { c = select(362.0, 43584.0, isLeft); }
+            else if (iy == 12) { c = select(1370.0, 38304.0, isLeft); }
+            else if (iy == 13) { c = select(10581.0, 27296.0, isLeft); }
+            else if (iy == 14) { c = select(10837.0, 21864.0, isLeft); }
+            else if (iy == 15) { c = select(2688.0, 170.0, isLeft); }
+        }
+
+        let s = i32(round(selectZl(x, c)));
+        if (s == 1) { return rgbaZl(128.0, 208.0, 16.0); }
+        if (s == 2) { return rgbaZl(228.0, 92.0, 16.0); }
+        if (s == 3) { return rgbaZl(255.0, 160.0, 68.0); }
+        return colorIn;
+    }
+
+    fn sprPlayerRightZl(f: f32, x: f32, y: f32, colorIn: vec4f) -> vec4f {
+        return sprPlayerLeftZl(f, 15.0 - x, y, colorIn);
+    }
+
+    fn sprSwordZl(f: f32, tDirX: f32, tDirY: f32, xIn: f32, yIn: f32, colorIn: vec4f) -> vec4f {
+        if (f < 4.0 || f > 32.0) {
+            return colorIn;
+        }
+
+        var x = xIn;
+        var y = yIn;
+        if (tDirX > 0.0) {
+            x = 15.0 - x;
+        }
+        if (tDirY > 0.0) {
+            let temp = y;
+            y = x;
+            x = temp;
+        } else if (tDirY < 0.0) {
+            let temp = y;
+            y = x;
+            x = 15.0 - temp;
+        }
+
+        if (f < 5.0 || f > 28.0) {
+            if (x < 10.0) {
+                x -= 4.0;
+            }
+        }
+
+        if (x < 0.0) {
+            return colorIn;
+        }
+
+        var c: f32 = 0.0;
+        let isLeft = x < 8.0;
+        let iy = i32(round(y));
+
+        if (iy == 5) { c = select(20480.0, 0.0, isLeft); }
+        else if (iy == 6) { c = select(4096.0, 0.0, isLeft); }
+        else if (iy == 7) { c = select(39594.0, 43520.0, isLeft); }
+        else if (iy == 8) { c = select(39594.0, 43648.0, isLeft); }
+        else if (iy == 9) { c = select(39594.0, 43520.0, isLeft); }
+        else if (iy == 10) { c = select(4096.0, 0.0, isLeft); }
+        else if (iy == 11) { c = select(20480.0, 0.0, isLeft); }
+
+        let s = i32(round(selectZl(x, c)));
+        if (s == 1) { return rgbaZl(128.0, 208.0, 16.0); }
+        if (s == 2) { return rgbaZl(228.0, 92.0, 16.0); }
+        return colorIn;
+    }
+
+    fn sprEnemyZl(f: f32, tDirX: f32, tDirY: f32, xIn: f32, yIn: f32, iTime: f32, colorIn: vec4f) -> vec4f {
+        var x = xIn;
+        var y = yIn;
+        if (tDirX > 0.0) {
+            x = 15.0 - x;
+        }
+        if (tDirY > 0.0 || tDirY < 0.0) {
+            let temp = y;
+            y = x;
+            x = temp;
+        }
+
+        if (y >= 8.0) {
+            y = 15.0 - y;
+        }
+
+        var c: f32 = 0.0;
+        let isLeft = x < 8.0;
+        let iframe = i32(round(f));
+        let iy = i32(round(y));
+
+        if (iframe == 0) {
+            if (iy == 0) { c = select(4160.0, 16384.0, isLeft); }
+            else if (iy == 1) { c = select(5201.0, 16384.0, isLeft); }
+            else if (iy == 2) { c = select(1365.0, 16640.0, isLeft); }
+            else if (iy == 3) { c = select(5466.0, 21760.0, isLeft); }
+            else if (iy == 4) { c = select(5610.0, 42000.0, isLeft); }
+            else if (iy == 5) { c = select(30053.0, 25680.0, isLeft); }
+            else if (iy == 6) { c = select(22361.0, 22864.0, isLeft); }
+            else if (iy == 7) { c = select(54618.0, 43344.0, isLeft); }
+
+            let s = i32(round(selectZl(x, c)));
+            if (s == 1) { return rgbaZl(224.0, 80.0, 0.0); }
+            if (s == 2) { return rgbaZl(255.0, 255.0, 255.0); }
+            if (s == 3) { return rgbaZl(255.0, 160.0, 0.0); }
+            return colorIn;
+        }
+
+        if (iframe == 1) {
+            if (iy == 0) { c = select(1040.0, 0.0, isLeft); }
+            else if (iy == 1) { c = select(1300.0, 20480.0, isLeft); }
+            else if (iy == 2) { c = select(1365.0, 16384.0, isLeft); }
+            else if (iy == 3) { c = select(5466.0, 21760.0, isLeft); }
+            else if (iy == 4) { c = select(5610.0, 42241.0, isLeft); }
+            else if (iy == 5) { c = select(30053.0, 25601.0, isLeft); }
+            else if (iy == 6) { c = select(22361.0, 22869.0, isLeft); }
+            else if (iy == 7) { c = select(54618.0, 43349.0, isLeft); }
+
+            let s = i32(round(selectZl(x, c)));
+            if (s == 1) { return rgbaZl(224.0, 80.0, 0.0); }
+            if (s == 2) { return rgbaZl(255.0, 255.0, 255.0); }
+            if (s == 3) { return rgbaZl(255.0, 160.0, 0.0); }
+            return colorIn;
+        }
+
+        if (x >= 8.0) {
+            x = 15.0 - x;
+        }
+        let isLeftSym = x < 8.0;
+
+        if (iframe == 2 || iframe == 5 || iframe == 7) {
+            if (iy == 3) { c = select(0.0, 64.0, isLeftSym); }
+            else if (iy == 4) { c = select(0.0, 32768.0, isLeftSym); }
+            else if (iy == 5) { c = select(0.0, 17408.0, isLeftSym); }
+            else if (iy == 6) { c = select(0.0, 32768.0, isLeftSym); }
+            else if (iy == 7) { c = select(0.0, 26112.0, isLeftSym); }
+
+            var s = i32(round(selectZl(x, c)));
+            if (i32(round(modPosZl(floor(iTime * 10.0), 2.0))) == 0) {
+                if (s == 2) { s = 1; }
+                else if (s == 1) { s = 2; }
+            }
+            if (s == 1) { return rgbaZl(255.0, 255.0, 255.0); }
+            if (s == 2) { return rgbaZl(104.0, 136.0, 255.0); }
+        } else if (iframe == 3 || iframe == 6) {
+            if (iy == 1) { c = select(0.0, 4.0, isLeftSym); }
+            else if (iy == 2) { c = select(0.0, 32.0, isLeftSym); }
+            else if (iy == 3) { c = select(0.0, 32832.0, isLeftSym); }
+            else if (iy == 4) { c = select(0.0, 33024.0, isLeftSym); }
+            else if (iy == 5) { c = select(0.0, 17408.0, isLeftSym); }
+            else if (iy == 6) { c = select(0.0, 40960.0, isLeftSym); }
+            else if (iy == 7) { c = select(0.0, 26240.0, isLeftSym); }
+
+            var s = i32(round(selectZl(x, c)));
+            if (i32(round(modPosZl(floor(iTime * 10.0), 2.0))) == 0) {
+                if (s == 2) { s = 1; }
+                else if (s == 1) { s = 2; }
+            }
+            if (s == 1) { return rgbaZl(255.0, 255.0, 255.0); }
+            if (s == 2) { return rgbaZl(104.0, 136.0, 255.0); }
+        }
+
+        return colorIn;
+    }
+
+    fn backgroundZl(p: vec2f, colorIn: vec4f) -> vec4f {
+        let tileX = floor((p.x - 8.0) / 16.0);
+        let tileY = floor((p.y - 8.0) / 16.0);
+        let pixelX = modPosZl(p.x - 8.0, 16.0);
+        let pixelY = 15.0 - modPosZl(p.y - 8.0, 16.0);
+
+        let isFloor =
+            (tileX >= -4.0 && tileX <= 2.0 && tileY >= -2.0 && tileY <= 0.0) ||
+            (tileX == -5.0 && tileY == 1.0) ||
+            (tileX == -5.0 && tileY == -3.0) ||
+            (tileX == 3.0 && tileY == 1.0) ||
+            (tileX == 3.0 && tileY == -3.0) ||
+            (tileX == 5.0 && tileY == -1.0) ||
+            (tileX == -1.0 && tileY == -3.0) ||
+            (tileX == -7.0 && tileY == -1.0) ||
+            ((modPosZl(tileX, 2.0) == 0.0 || modPosZl(tileY, 2.0) == 0.0) &&
+                ((tileX >= -6.0 && tileX <= 4.0) || (tileY >= -4.0 && tileY <= 2.0)));
+
+        if (isFloor) {
+            if (abs(modPosZl(pixelX * 5.5 + pixelY * 4.0, 21.0)) < 0.001) {
+                let tMix = clamp(length(p / 256.0), 0.0, 1.0);
+                return mix(rgbaZl(252.0, 206.0, 168.0), rgbaZl(252.0, 196.0, 118.0), vec4f(tMix));
+            }
+            return rgbaZl(252.0, 216.0, 168.0);
+        }
+
+        if (tileX >= -5.0 && tileX <= 3.0 && tileY >= -3.0 && tileY <= 2.0) {
+            return sprTreeZl(pixelX, pixelY, colorIn);
+        }
+        return sprRockZl(pixelX, pixelY, colorIn);
+    }
+
+    @fragment
+    fn main(@builtin(position) posIn: vec4f) -> @location(0) vec4f {
+        let res = max(sunbird.resolution, vec2f(1.0));
+        let iTime = sunbird.time;
+        let fragCoord = vec2f(posIn.x, res.y - posIn.y);
+
+        var size: f32 = 2.0;
+        if (res.y < 200.0) {
+            size = 1.0;
+        } else if (res.y > 600.0) {
+            size = 4.0;
+        }
+        let uv = floor(((fragCoord - res * 0.5) / ZOOM_ZL) / vec2f(size));
+
+        var outColor = backgroundZl(uv, vec4f(0.0, 0.0, 0.0, 1.0));
+
+        let time = floor(iTime * 60.0);
+        const walkTime: f32 = 60.0 * 5.0;
+        let walkIndex = floor(time / walkTime);
+        let walkFrame = modPosZl(time, walkTime);
+
+        let lastPlayerPos = hashPosZl(walkIndex - 1.0);
+        let curPlayerPos = hashPosZl(walkIndex);
+        var playerPos = lastPlayerPos;
+
+        var dirX: f32 = 0.0;
+        var dirXRand: f32 = 0.0;
+        var dirY: f32 = 0.0;
+        var dirYRand: f32 = 0.0;
+        let dirRand = floor(abs(hashZl(floor(time / 50.0))) * 4.0);
+        if (dirRand == 0.0) { dirXRand = 1.0; }
+        else if (dirRand == 1.0) { dirXRand = -1.0; }
+        else if (dirRand == 2.0) { dirYRand = 1.0; }
+        else { dirYRand = -1.0; }
+
+        var frame = floor(modPosZl(time / 6.0, 2.0));
+        var swordFrame: f32 = 0.0;
+
+        let yDisp = abs(lastPlayerPos.y - curPlayerPos.y);
+        let xDisp = abs(lastPlayerPos.x - curPlayerPos.x);
+        let ySign = sign(curPlayerPos.y - lastPlayerPos.y);
+        let xSign = sign(curPlayerPos.x - lastPlayerPos.x);
+
+        if (hashZl(walkIndex * 3.84) < 0.0) {
+            if (walkFrame < yDisp) {
+                playerPos = vec2f(lastPlayerPos.x, lastPlayerPos.y + ySign * walkFrame);
+                dirY = ySign;
+            } else if (walkFrame < yDisp + xDisp - 16.0) {
+                playerPos = vec2f(lastPlayerPos.x + xSign * (walkFrame - yDisp), curPlayerPos.y);
+                dirX = xSign;
+            } else if (walkFrame < yDisp + xDisp - 16.0 + 40.0) {
+                dirX = xSign;
+                frame = 2.0;
+                swordFrame = walkFrame - (yDisp + xDisp - 16.0);
+                playerPos = vec2f(lastPlayerPos.x + xSign * (xDisp - 16.0), curPlayerPos.y);
+            } else if (walkFrame < yDisp + xDisp - 16.0 + 56.0) {
+                dirX = xSign;
+                playerPos = vec2f(lastPlayerPos.x + xSign * (walkFrame - (yDisp - 16.0 + 56.0)), curPlayerPos.y);
+            } else {
+                frame = 0.0;
+                if (walkFrame < yDisp + xDisp - 16.0 + 90.0) {
+                    dirX = xSign;
+                }
+                playerPos = curPlayerPos;
+            }
+        } else {
+            if (walkFrame < xDisp) {
+                dirX = xSign;
+                playerPos = vec2f(lastPlayerPos.x + xSign * walkFrame, lastPlayerPos.y);
+            } else if (walkFrame < yDisp + xDisp - 16.0) {
+                dirY = ySign;
+                playerPos = vec2f(curPlayerPos.x, lastPlayerPos.y + ySign * (walkFrame - xDisp));
+            } else if (walkFrame < yDisp + xDisp - 16.0 + 40.0) {
+                frame = 2.0;
+                swordFrame = walkFrame - (yDisp + xDisp - 16.0);
+                dirY = ySign;
+                playerPos = vec2f(curPlayerPos.x, lastPlayerPos.y + ySign * (yDisp - 16.0));
+            } else if (walkFrame < yDisp + xDisp - 16.0 + 56.0) {
+                dirY = ySign;
+                playerPos = vec2f(curPlayerPos.x, lastPlayerPos.y + ySign * (walkFrame - (xDisp - 16.0 + 56.0)));
+            } else {
+                frame = 0.0;
+                if (walkFrame < yDisp + xDisp - 16.0 + 90.0) {
+                    dirY = ySign;
+                }
+                playerPos = curPlayerPos;
+            }
+        }
+
+        if (dirX == 0.0 && dirY == 0.0) {
+            dirY = dirYRand;
+            dirX = dirXRand;
+            frame = 0.0;
+        }
+
+        for (var i: i32 = 0; i < 3; i++) {
+            let fi = f32(i);
+            let wi = walkIndex + fi;
+            let eLastPos = hashPosZl(wi - 1.0);
+            let eCurPos = hashPosZl(wi);
+            var ePos = vec2f(0.0, 0.0);
+
+            var eDirX: f32 = 0.0;
+            var eDirY: f32 = 0.0;
+
+            let eyDisp = abs(eCurPos.y - eLastPos.y);
+            let exDisp = abs(eCurPos.x - eLastPos.x);
+            var eFrame = floor(modPosZl((time + 2.5) / 6.0, 2.0));
+
+            if (hashZl(wi * 3.84) < 0.0) {
+                if (eLastPos.x != eCurPos.x) {
+                    let s = select(-1.0, 1.0, hashZl(wi) < 0.0);
+                    let yVal = exDisp + eyDisp - (walkFrame - walkTime * fi);
+                    let yc = abs(hashZl(wi)) * 64.0 + 64.0;
+
+                    if (yVal < 0.0) {
+                        ePos = eCurPos;
+                        eDirY = s;
+                        eFrame = 2.0 + floor(abs(yVal / 5.0));
+                    } else if (yVal < yc) {
+                        ePos = vec2f(eCurPos.x, eCurPos.y + s * yc + s * (yVal - yc));
+                        eDirY = s;
+                    } else {
+                        ePos = vec2f(eCurPos.x, eCurPos.y + s * yc - s * (yVal - yc));
+                        eDirY = -s;
+                    }
+                }
+            } else {
+                if (eLastPos.y != eCurPos.y) {
+                    let s = select(-1.0, 1.0, hashZl(wi) < 0.0);
+                    let xVal = exDisp + eyDisp - (walkFrame - walkTime * fi);
+                    let xc = abs(hashZl(wi)) * 64.0 + 64.0;
+
+                    if (xVal < 0.0) {
+                        ePos = eCurPos;
+                        eDirX = s;
+                        eFrame = 2.0 + floor(abs(xVal / 5.0));
+                    } else if (xVal < xc) {
+                        ePos = vec2f(eCurPos.x + s * xc + s * (xVal - xc), eCurPos.y);
+                        eDirX = -s;
+                    } else {
+                        ePos = vec2f(eCurPos.x + s * xc - s * (xVal - xc), eCurPos.y);
+                        eDirX = s;
+                    }
+                }
+            }
+
+            ePos = floor(ePos);
+
+            if ((eDirX != 0.0 || eDirY != 0.0) &&
+                uv.x >= ePos.x - 8.0 && uv.x <= ePos.x + 7.0 &&
+                uv.y >= ePos.y - 8.0 && uv.y <= ePos.y + 7.0) {
+                let epx = uv.x - ePos.x + 8.0;
+                let epy = ePos.y - uv.y + 7.0;
+                outColor = sprEnemyZl(eFrame, eDirX, eDirY, epx, epy, iTime, outColor);
+            }
+        }
+
+        if (frame == 2.0) {
+            var spx: f32 = 0.0;
+            var spy: f32 = 0.0;
+            if (dirX > 0.0) { spx = 15.0; spy = -1.0; }
+            else if (dirX < 0.0) { spx = -15.0; spy = -1.0; }
+            else if (dirY > 0.0) { spx = -3.0; spy = 15.0; }
+            else if (dirY < 0.0) { spx = 1.0; spy = -15.0; }
+
+            if (uv.x >= playerPos.x - 8.0 + spx && uv.x <= playerPos.x + 7.0 + spx &&
+                uv.y >= playerPos.y - 7.0 + spy && uv.y <= playerPos.y + 8.0 + spy) {
+                let sx = uv.x - playerPos.x + 8.0 - spx;
+                let sy = playerPos.y - uv.y + 8.0 + spy;
+                outColor = sprSwordZl(swordFrame, dirX, dirY, sx, sy, outColor);
+            }
+        }
+
+        if (uv.x >= playerPos.x - 8.0 && uv.x <= playerPos.x + 7.0 &&
+            uv.y >= playerPos.y - 7.0 && uv.y <= playerPos.y + 8.0) {
+            let px = uv.x - playerPos.x + 8.0;
+            let py = playerPos.y - uv.y + 8.0;
+
+            if (dirX > 0.0) { outColor = sprPlayerRightZl(frame, px, py, outColor); }
+            else if (dirX < 0.0) { outColor = sprPlayerLeftZl(frame, px, py, outColor); }
+            else if (dirY > 0.0) { outColor = sprPlayerUpZl(frame, px, py, outColor); }
+            else if (dirY < 0.0) { outColor = sprPlayerDownZl(frame, px, py, outColor); }
+        }
+
+        return outColor;
+    }
+}
